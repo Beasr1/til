@@ -192,7 +192,7 @@ flowchart LR
 | Course | One line | Start at |
 |---|---|---|
 | [android](android/README.md) | How an Android app is isolated, signed, booted and attested, and how each defence is attacked | `01-the-android-platform` |
-| [api-orchestration](api-orchestration/README.md) | Engines that chain API calls: graphs and joins, data between steps, retries, SSRF, API contracts, recording runs and following them live, checking every way ends in an answer, and agents that build workflows | `01-foundations` |
+| [api-orchestration](api-orchestration/README.md) | Engines that chain API calls: graphs and joins, data between steps, retries, SSRF, API contracts, recording runs and following them live, checking every way ends in an answer, caller keys, retiring what others still use, tests that live beside what they test, and agents that build workflows | `01-foundations` |
 | [binary-size](binary-size/README.md) | Why a shipped binary is the size it is: the four sizes, sections and symbols, attribution, dependencies and features, compiler and linker settings, fonts and models, the web, and keeping it small | `01-foundations` |
 | [clickhouse](clickhouse/README.md) | What ClickHouse does with the rows an application sends it | `01-what-clickhouse-does-with-a-table` |
 | [css](css/README.md) | Stateful, animated UI with little or no JavaScript | `01-foundations` |

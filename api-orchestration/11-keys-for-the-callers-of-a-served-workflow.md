@@ -1252,4 +1252,4 @@ holds, and the engine never holds a caller key, only its hash.
    to false, and then opens New key for another caller. What do they see, why, and where should
    the key be forgotten instead?
 
-(Answers in [14-exercises.md](14-exercises.md).)
+(Answers in [15-exercises.md](15-exercises.md).)

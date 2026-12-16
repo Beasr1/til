@@ -12,6 +12,8 @@ A course on the engines that chain API calls together. It covers:
 - refusing to be turned against their own network;
 - letting callers in, each with a key of its own that can be rotated and revoked;
 - retiring what others still use: archiving, not deleting, and keeping what happened;
+- letting QA test a workflow live, against the real APIs of their own environment, with the
+  suite kept beside it and gating its release;
 - describing their APIs so that two codebases agree;
 - AI agents that are starting to build the workflows themselves.
 
@@ -32,7 +34,7 @@ I wrote this as a teacher, not as a peer. That means:
 - Code is in Go. Each core example also has Rust, C++ and JavaScript
   versions in collapsibles, and every example is run before it goes in.
 - Every chapter ends with **Check yourself** questions. Answers are in
-  [14-exercises.md](14-exercises.md).
+  [15-exercises.md](15-exercises.md).
 
 ## The one thing to understand first
 
@@ -73,6 +75,11 @@ I wrote this as a teacher, not as a peer. That means:
 | [GitHub: authentication token formats](https://github.blog/engineering/platform-security/behind-githubs-new-authentication-token-formats/) | Prefixes that make a token recognisable wherever it's pasted, and a checksum a scanner checks offline |
 | [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750.html) / [RFC 6749 §10.10](https://www.rfc-editor.org/rfc/rfc6749.html#section-10.10) | Bearer tokens: the 401, `WWW-Authenticate` and `invalid_token`; and how unguessable a generated token must be |
 | [OWASP: Password Storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) / [Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html) / [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html) | When a slow hash matters and when a fast one is enough, and one generic answer for every failed sign-in |
+| [Postman: environments](https://learning.postman.com/docs/sending-requests/variables/managing-environments/) / [test examples](https://learning.postman.com/docs/tests-and-scripts/write-scripts/test-examples/) / [data files](https://learning.postman.com/docs/collections/running-collections/working-with-data-files/) / [Newman](https://github.com/postmanlabs/newman) | An environment as a set of variables picking the server, checks as a value and a matcher, a run over a data file, and a suite run from the command line |
+| [Apigee: environments](https://docs.cloud.google.com/apigee/docs/api-platform/fundamentals/environments-overview) | Environments inside one product: develop and test in one, deploy to the next |
+| [AWS Step Functions Local: mocked service integrations](https://docs.aws.amazon.com/step-functions/latest/dg/sfn-local-test-sm-exec.html) | What a mocked test can't show, and HybridPath: one state mocked while the next makes a real call |
+| [GitHub: protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) | A release gate that refuses a pass about something that has since changed |
+| [Jia and Harman, 2011](https://doi.org/10.1109/TSE.2010.62) / [PIT](https://pitest.org/) | Mutation testing, the mutation score, and why equivalent mutants can't be detected in general |
 | [Model Context Protocol, 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28/changelog) | How agents discover and call tools |
 
 ## Reading order
@@ -102,6 +109,7 @@ I wrote this as a teacher, not as a peer. That means:
 | 11 | [Keys for the callers of a served workflow](11-keys-for-the-callers-of-a-served-workflow.md) | Give each caller of each workflow a key of its own, say why 256 random bits behind a prefix need only SHA-256 where a password needs a slow hash, refuse every bad key with the same 401, rotate with an overlap a caller can deploy through, and revoke a key without losing who called. Picks up 5 §5.12's last point |
 | 6 | [Describing APIs](06-describing-apis.md) | Generate both sides of an API from one OpenAPI file, return errors that point at the offending field, stop two editors overwriting each other, and share one API call between workflows as versions each one pins |
 | 12 | [Retiring what others still use](12-retiring-what-others-still-use.md) | Archive instead of delete, work out what's in use by walking every pin from what can run, keep a publish from slipping in between an archive's check and its write, avoid a lock that jams a connection pool, keep names taken, disable a secret before destroying it, and keep a list of what happened that works out what's still active. Read after 6 |
+| 13 | [Tests that live beside what they test](13-tests-that-live-beside-what-they-test.md) | Say what a mocked test can't show, decide where a live test's writes land, weigh tests inside each revision against tests beside the workflow, compile check rows into the engine's one expression language, run a test as a real caller would be answered, gate Publish on the latest whole run as the suite stands now, and use mutation testing to find the missing test and the redundant line. Read after 10 and 12 |
 
 ### Part 3 — Agents
 
@@ -113,8 +121,8 @@ I wrote this as a teacher, not as a peer. That means:
 
 | # | File | |
 |---|------|---|
-| 13 | [Glossary](13-glossary.md) | Terms, one line each |
-| 14 | [Exercises & answers](14-exercises.md) | Worked answers, things to try, and questions to ask |
+| 14 | [Glossary](14-glossary.md) | Terms, one line each |
+| 15 | [Exercises & answers](15-exercises.md) | Worked answers, things to try, and questions to ask |
 
 Read file 01 first: every other file assumes its vocabulary and its data
 document. File 04 also assumes 02. Files 03, 05 and 06 need only 01, so read
@@ -124,14 +132,18 @@ was added later and takes the next number, but it builds on 02's scheduler and
 still and builds on 02 §2.6's rules, so it's listed straight after 02; its
 §9.4 and §9.6 also use 03 §3.3 on what a mapping does with a missing step. File 10 came
 after that, and builds on 08 §8.8's answers and 09 §9.4's routes, so it's listed after 09.
-File 11 came last. It needs only 01, and picks up 05 §5.12's last point, a credential on the
-served URL, so it's listed in Part 2 after 05.
+File 11 came next. It needs only 01, and picks up 05 §5.12's last point, a credential on the
+served URL, so it's listed in Part 2 after 05. File 12 builds on 06 §6.9's pinned versions, so
+it's listed after 06. File 13 came last. Its gate is 10 §10.1's Publish checking something new,
+read inside the publish as 12 §12.4's check is, and its checks lean on 03 §3.5's one evaluator,
+so it's listed in Part 2 after 12.
 
 ## If you're short on time
 
 - **New to workflow engines:** file 01, all of it.
 - **Letting users type URLs into your product:** file 05, all of it.
 - **Opening a workflow to callers outside your team:** file 11, §11.1 to §11.8.
+- **QA wants to sign off a workflow before it ships:** file 13, §13.1 to §13.6.
 - **A retried step did its side effect twice:** file 04.
 - **A step after a branch never runs, or runs without the data it needs:** file 09, §9.3 and §9.4.
 - **A published workflow that answers nothing on some branch, or leaks an upstream's errors:** file 10.
@@ -217,6 +229,23 @@ don't enumerate keys or workflows. Rotating gives the old key an overlap the
 caller can deploy through, or none after a leak, and keys are revoked, never
 deleted, because runs point at them.
 
+QA's tests are live: a mock shows the logic for the responses you wrote, never
+the API, and QA's job is the API. With one deployment per environment a test's
+writes land in QA's environment, because that deployment knows no other. The
+suite lives beside the workflow, not inside each revision, so the same tests
+run on revision 7, on 8 and on the published one after an upstream changes,
+at the price of a test that can disagree with a revision. Each check row
+compiles into the engine's own expression language and runs through its one
+sandboxed evaluator, so a check and a mapping can't mean different things, and
+a failed row says what it found, masked. Each test runs as the serving path
+would, its answer written by the same code and captured with a recorder.
+Publish reads the revision's latest whole run and calls nothing: it passes
+only if every test passed as it stands now, which is two timestamps, a test's
+`updated_at` against the run's `started_at`, and one rule, no result counts as
+changed, that also covers a suite that never ran. Mutation testing checks the
+tests: a survivor is a missing test, or an equivalent mutant that is often a
+redundant line.
+
 One OpenAPI description can generate both codebases, but generated code is
 two compile-time promises about your own code, not a check on the bytes that
 arrive. Errors should be RFC 9457 problem details with JSON Pointers, edits
@@ -239,5 +268,6 @@ Ask me things like:
 - "Is this JSONata expression safe to run on input I don't control?"
 - "Can a user point this HTTP client at our cloud metadata endpoint?"
 - "Here's how our served workflows check their callers. Does any refusal say more than the others?"
+- "Here's QA's suite and our publish check. Which edit to a test, or which run, would let an untested revision through?"
 - "Generate both sides of this endpoint from OpenAPI and show me what drifts if I edit one."
 - "What tools would an agent need to build this workflow from a written spec?"

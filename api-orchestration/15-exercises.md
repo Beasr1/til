@@ -1,4 +1,4 @@
-# 14. Exercises
+# 15. Exercises
 
 Worked answers to every **Check yourself** question, then things to try and questions
 worth asking me.
@@ -1610,6 +1610,126 @@ moved up, would say "dealt with" for good, while the step uses the older version
 list is right about now; the flag is right about the past. Dismiss covers someone who moved back
 on purpose.
 
+## File 13 — Tests that live beside what they test
+
+**1. Saves, archives, restores, and which clock.**
+
+(a) Still publish. A save that changes nothing doesn't move `updated_at`, so `unknown id` is as it
+was when the 10:05 run started. If it did move, every idle click on Save would throw away the
+sign-off, and QA would learn to stop clicking it.
+
+(b) Still publish. The gate reads the tests in use, and an archived test isn't one (the SQL's
+`WHERE t.archived_at IS NULL`). The two left both passed in the 10:05 run, unchanged.
+
+(c) Refused: `changed since: gold customer`. A restore moves `updated_at`, now later than 10:05.
+The test's content is the same as when it passed, but the suite isn't: a test came back into it,
+and the rule treats any change to what the suite is as a change. It costs a re-run, and never
+signs off a suite that didn't run as it stands.
+
+(d) It depends on when the runner reads each test, which the result's time doesn't record. If the
+runner reads every test as the run starts, an edit at 10:05:30 to a test whose turn comes at
+10:06 isn't seen by the run, which uses the 10:05 copy. Its result is recorded at 10:06, later
+than the edit, so the proposal counts the test as unchanged and signs off the new form on the
+strength of the old one: a false pass. Even a runner that reads each test at its turn has the
+same gap during the test's own run, between reading it and recording its result. The run's start
+is before every read in every runner, which is why it's never wrong in the dangerous direction.
+The exact alternative is §13.6's last paragraph: compare the copy the run kept with the test as it
+stands.
+
+**2. The guard put back.**
+
+No line changes. The pass line is reached only when no test is failed or changed. With no run,
+`latest` is nil, every test has no result and lands in `changed`, and there's at least one test,
+because a workflow with none returned at the top. So whenever `latest` is nil, that line isn't
+reached with an empty list, and `latest != nil &&` can't change an answer: an equivalent mutant. I
+ran the example with the guard put back, and all nine lines matched.
+
+Two changes elsewhere would make it matter again:
+
+- **Remove the early return for a workflow with no tests.** With no tests and no run, the guarded
+  version falls through to "the suite hasn't run on revision 7" and refuses; the unguarded one
+  publishes. I ran both. The design says a workflow with no tests publishes as before, so there
+  the guard would be a bug.
+- **Read a missing result as a pass.** If the "no result" half of the loop's first case were
+  dropped and a missing result read as passed, as a SQL `COALESCE(r.status, 'passed')` would, a
+  suite that never ran would leave both lists empty, and the guard would be the only thing
+  refusing.
+
+That's the general shape of an equivalent mutant in code you wrote: it's redundant *given* the
+rest. Delete it, and make sure a test pins the case it used to guard, here the third line of the
+output, "the suite hasn't run on revision 8".
+
+**3. A renamed field.**
+
+Beside: QA's test, untouched, runs on revision 7, and its row `body.loyalty.tier equals "gold"`
+finds nothing: `body.loyalty.tier: expected "gold", found nothing`. QA sees it the first time they
+run the suite on 7, before anything is published, and Publish refuses until a whole run passes.
+Then a person decides: if the rename was a mistake, the engineer reverts it; if it's meant, QA
+changes the test, which counts as changed, and runs the suite again. Either way, the break that
+callers relying on `loyalty.tier` would have suffered was caught at the one point where it's cheap.
+
+Inside: the tests travel in the revision, so whoever makes revision 7 carries them forward. When
+the engineer renames the field, the carried test fails on their own run, and the natural fix is to
+update the test in the same revision to read `body.tier`. Now revision 7 and its tests agree, and
+the rename ships. It was caught by the engineer, who meant it, and nobody asked whether callers
+rely on the old name. That's §13.3's aside: inside asks whether the revision does what its author
+meant, which it does.
+
+**4. Running the suite at Publish.**
+
+It buys a pass about now rather than about the last run: no window in which an upstream changed
+unnoticed, and no step for QA to remember.
+
+It costs:
+
+- **Time.** Publish takes as long as the suite: fifty tests at two seconds is about 100 seconds. If
+  that happens inside the publish transaction, under 12 §12.4's lock, every other publish and
+  archive waits behind it, each holding a connection (12 §12.5). If it happens outside, the result
+  has to be re-checked inside, and that's a check-then-act gap again.
+- **Flakiness.** A slow or failing upstream fails Publish for a reason that has nothing to do with
+  the revision, possibly during an urgent fix.
+- **Writes.** Every Publish runs every test, so every Publish writes to QA's data.
+- **Production.** On a production deployment, the suite runs against production's APIs at every
+  Publish, writes included.
+
+And one less mechanical cost: the sign-off stops being a person reading a failure and deciding.
+
+**5. Rows, compiled.**
+
+(a) The value is JSON, so `"200"` is text, and the status is the number 200. JSONata's `=` doesn't
+convert between types, so `status = "200"` is false, and the row reports `expected "200", found
+200`.
+
+(b) `body.tier equals null`, compiled to `body.tier = null`. Over `{"tier": "gold"}` it's false.
+Over a body with no `tier` at all it's false too: the path is undefined, and undefined doesn't
+equal `null`. So `equals null` means "there, and null", and `exists` means "there". I checked both
+cases with gnata v0.6.3.
+
+(c) With the guard: `body.count: expected below 10, found "7"`, a failed check with the evidence:
+the API sends `count` as text. Without it: error T2009, "the operands of the "<" operator must be
+both numbers or both strings", which reports how the expression broke, not what the API sent, and a
+runner may treat an error differently from a failure.
+
+(d) The row `headers.Content-Type contains "json"`. Its path becomes ``headers.`Content-Type` ``,
+which the answer doesn't have, because it keeps header names in lower case. I ran that mutant: the
+row reports `headers.Content-Type: expected containing "json", found nothing`. Every row in the
+example but that one types its path in lower case, which is exactly why the real implementation's
+tests missed it until one typed it in mixed case.
+
+**6. Scores.**
+
+By Jia and Harman's definition, killed over non-equivalent: 29 − 1 = 28 non-equivalent mutants.
+Before, 25 of 28, about 89.3%; after the three tests, 28 of 28, 100%.
+
+As a share of all 29: 25 of 29, about 86.2%, then 28 of 29, about 96.6%. The equivalent mutant
+behaves exactly as the original, so no test can kill it, and it's a permanent survivor capping the
+share below 100%.
+
+Deleting the redundant condition removed the code that mutation changed, so the mutant no longer
+exists. The total became 28, and both measures agree at 28 of 28. That's the practical case for
+deleting a redundant line over marking its mutant equivalent: the code gets simpler, and the
+number tells the truth without a footnote.
+
 ## Things to try
 
 - Run one expression through two JSONata implementations you have to hand and diff the outputs.
@@ -1659,6 +1779,12 @@ on purpose.
 - Time a served workflow's refusals, a thousand each for a revoked key, an expired key, a key of
   another workflow and a made-up one, and compare the distributions. File 11 §11.6 argues that they
   take the same path; I didn't measure it.
+- Mutate file 13 §13.6's gate by hand, one change at a time: `>` to `>=`, `StartedAt` to a later
+  time, drop the `!passed` case, take `Whole` out of the search for the latest run. Note which of
+  the nine output lines catches each, and find a mutant none of them catches. Is it equivalent, or
+  is a line missing from the example?
+- Evaluate file 13 §13.4's compiled rows with jsonata-js as well as gnata, over the same answer,
+  and diff the results. The chapter ran them in gnata only.
 
 ## Questions worth asking me
 
@@ -1717,3 +1843,7 @@ on purpose.
   attacker, and does any refusal take a different path from the others?"
 - "We're rotating a partner's key. Given how they deploy, which expiry should we pick, and what does
   the old key's last use say?"
+- "QA wants to test against staging before we publish. Where do their writes land with our setup,
+  and which of our steps would need a mock first?"
+- "Here's our check compiler and twenty of QA's checks. Which of them can error instead of fail,
+  and which mean something different from what QA typed?"
