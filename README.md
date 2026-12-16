@@ -201,7 +201,7 @@ flowchart LR
 | [face](face/README.md) | Face biometrics: shared statistics, then areas (`spoof/`) | `01-estimating-error-rates` |
 | [fingerprint](fingerprint/README.md) | Fingerprint matching and templates, from scratch | `01-what-is-a-fingerprint` |
 | [firmware-update](firmware-update/README.md) | Replacing the code inside a USB device, and proving it worked | `01-why-firmware-updates-are-hard` |
-| [frontend](frontend/README.md) | The bugs a React front end gets from the data it handles: cached server state, paginated tables, dates vs days, forms and 'no value', rendering and language traps | `01-foundations` |
+| [frontend](frontend/README.md) | The bugs a React front end gets from the data it handles: cached server state, paginated tables, dates vs days, forms and 'no value', rendering and language traps, and where a network mock in tests actually intercepts | `01-foundations` |
 | [git](git/README.md) | Rebasing, force-pushing, reverting merges, line endings and commit identity without losing work | `01-what-a-commit-is` |
 | [go-services](go-services/README.md) | The parts of a Go service that fail slowly in production | `01-how-a-go-service-runs` |
 | [http](http/README.md) | What HTTP is and rides on, framing, version negotiation, QUIC, TLS trust, origins and CORS, browser sessions, caching and revalidation, and object-level authorisation | `01-foundations` |

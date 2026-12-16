@@ -2,25 +2,27 @@
 
 A course on the bugs a web frontend gets from the data it handles: copies of server data that
 go stale, pages mistaken for whole tables, timestamps mistaken for days, form conversions
-that lose the difference between "zero", "empty" and "not there", and the React and JavaScript
-rules underneath them that fail without an error. It's written for someone who
+that lose the difference between "zero", "empty" and "not there", the React and JavaScript
+rules underneath them that fail without an error, and the network mocks that stand in for the
+server in tests. It's written for someone who
 knows a backend language well and has picked up React along the way, without ever being taught
 how the pieces think.
 
 **This is reference learning material.** It's about React, TanStack Query and Table, the
-JavaScript `Date` and Temporal APIs, and the HTML standard, not about any particular app. The
-examples are neutral on purpose: orders, invoices, a transactions table, a config flag.
+JavaScript `Date` and Temporal APIs, the HTML standard, and MSW's network mocking in Node, not
+about any particular app. The examples are neutral on purpose: orders, invoices, a transactions
+table, a config flag.
 
 I wrote this as a teacher, not as a peer. That means:
 
 - I explain things you might already know. Skim if so.
 - Every chapter opens with the problem the idea exists to solve.
-- Every behavioural claim was checked against a spec, the library's docs, or measured (Node 26,
-  Go 1.24, November 2026), and the text says which. Where I couldn't confirm something, the text
-  says that too.
+- Every behavioural claim was checked against a spec, the library's docs or source, or measured
+  (Node 26, Go 1.24, November and December 2026), and the text says which. Where I couldn't
+  confirm something, the text says that too.
 - Language-neutral examples are in Go, with Rust, C++ and JavaScript versions folded underneath.
-  React- and browser-specific examples are TypeScript, because they have no Go equivalent.
-- Every file ends with **Check yourself** questions. Answers are in `09-exercises.md`.
+  React-, browser- and Node-specific examples are TypeScript, because they have no Go equivalent.
+- Every file ends with **Check yourself** questions. Answers are in `10-exercises.md`.
 
 ## The primary sources
 
@@ -42,6 +44,12 @@ I wrote this as a teacher, not as a peer. That means:
 | **OWASP Authorization Cheat Sheet** | Why client-side permission checks aren't the control | <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> |
 | **OWASP Prototype Pollution Prevention Cheat Sheet** | What prototype pollution is and which defences OWASP recommends | <https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html> |
 | **TypeScript Handbook** | Erased types; `never` and exhaustiveness checking | <https://www.typescriptlang.org/docs/handbook/2/narrowing.html> |
+| **MSW docs and releases** | `setupServer`, `onUnhandledFrame`, the browser worker; v3.0.0's renamed options | <https://mswjs.io/docs/api/setup-server/listen>, <https://github.com/mswjs/msw/releases/tag/v3.0.0> |
+| **@mswjs/interceptors** | Socket-level interception in Node: the source, the 0.45.12 fix and the issue behind it | <https://github.com/mswjs/interceptors>, <https://github.com/mswjs/interceptors/issues/862> |
+| **undici** | Node's `fetch`: keep-alive pooling, and when a request's bytes are written | <https://github.com/nodejs/undici/tree/v8.9.0/docs/docs/api> |
+| **Node.js docs** | `setImmediate` and the event loop, `AsyncLocalStorage`, `autoSelectFamily` | <https://nodejs.org/api/>, <https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick> |
+| **Vitest** | The jsdom environment's default URL; `vi.stubGlobal` | <https://github.com/vitest-dev/vitest/blob/v5.0.5/packages/vitest/src/integrations/env/jsdom.ts>, <https://vitest.dev/api/vi> |
+| **node-semver** | What a caret range admits below 1.0 | <https://github.com/npm/node-semver#caret-ranges-123-025-004> |
 
 Support statements are dated and come from browser-compat-data 8.1.9 (12 November 2026). They
 will go stale; recheck MDN before quoting one.
@@ -72,12 +80,20 @@ File 06 was added later and keeps its number; read it straight after file 01.
 | 5 | [Forms and the shape of "no value"](05-forms-and-no-value.md) | Convert at one adapter, keep numeric text raw until commit, keep absent / null / empty distinct, and test presence correctly |
 | 7 | [Language traps in UI code](07-language-traps.md) | Spot shallow copies, unsafe merges of untrusted JSON, point-free callbacks, non-exhaustive switches, and `replace` patterns before they ship |
 
+### Part 4 — Testing against a mocked network
+
+Builds on file 01 §1.2 (the layers); the requests it mocks are mostly file 02's queries.
+
+| # | File | After this you can… |
+|---|------|---------------------|
+| 8 | [Where a network mock intercepts](08-where-a-network-mock-intercepts.md) | Say which layer a mock catches requests at and what it can't see, tell a request the mock refused from one that escaped it, find the escape in the interceptor's own log, and check which version is really installed |
+
 ### Reference
 
 | # | File | |
 |---|------|--|
-| 8 | [Glossary](08-glossary.md) | Look things up |
-| 9 | [Exercises & answers](09-exercises.md) | Worked answers to every Check yourself, plus things to try |
+| 9 | [Glossary](09-glossary.md) | Look things up |
+| 10 | [Exercises & answers](10-exercises.md) | Worked answers to every Check yourself, plus things to try |
 
 ## If you're short on time
 
@@ -88,6 +104,7 @@ File 06 was added later and keeps its number; read it straight after file 01.
 - **A form loses or invents values:** file 05 §5.2, §5.4, §5.5.
 - **A click fires two handlers, or an input loses focus while typing:** file 06 §6.2–§6.4.
 - **A security scanner flagged your merge, or defaults changed for everyone:** file 07 §7.2–§7.3.
+- **A mocked test fails with `fetch failed` and `ECONNREFUSED`:** file 08 §8.5, then §8.4.
 
 ## The one-paragraph summary of everything
 
@@ -114,7 +131,11 @@ never catches `NaN`. Underneath it all sit a few language rules: spread copies o
 of untrusted JSON must not walk into `__proto__` (better, use `Map` or null-prototype objects and
 copy only known keys), a function reference passed as a callback receives the caller's arguments,
 a `switch` over a union should end in a `never` check, and a string replacement treats `$` as a
-pattern.
+pattern. In tests, a network mock guards only the layer it sits at: a strict "unhandled requests
+are errors" option judges the requests that reach it, so a request that escapes beneath it, such as
+a connection a socket-level interceptor passed through before the client wrote to it, fails with a
+socket error as the cause of `fetch failed` and no word from the mock; when that happens, read the
+interceptor's log and check its resolved version, not your timeouts.
 
 ## How to use me
 
@@ -129,6 +150,8 @@ Ask anything, including:
 - "Has Safari shipped Temporal yet?"
 - "Why did this click reach that handler? Here's the component tree"
 - "Is this merge safe against prototype pollution?"
+- "My mocked test fails with `fetch failed` and `ECONNREFUSED`. Where did the request go?"
+- "Which layer should these tests mock the network at?"
 - "Is my mental model right? Here's what I think happens…"
 
 I'll add chapters if a topic earns one — optimistic updates and accessible data tables are the

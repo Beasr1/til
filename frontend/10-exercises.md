@@ -1,4 +1,4 @@
-# 9. Exercises and answers
+# 10. Exercises and answers
 
 Try each one before reading the answer. Most can be checked in a browser console or a scratch
 React app in a few minutes, and that's better than reading the answer.
@@ -389,6 +389,108 @@ pattern meaning one `$`. That's the kind of fix that's wrong on the first try.
 
 ---
 
+## File 08 — Where a network mock intercepts
+
+**1. A saved `fetch`, under a stub and under MSW.**
+
+Under `vi.stubGlobal`: `send` was bound to Node's real `fetch` when the module was imported. The
+stub changes what the global name points at, not references already taken. So `send(...)` is
+undici's real `fetch`, and it opens a real TCP connection to the page's origin
+(`http://localhost:3000` under Vitest's jsdom default): `fetch failed` with `ECONNREFUSED`, or a
+real answer if a dev server happens to be running there.
+
+Under MSW 3, with `server.listen()` after the import, it escapes too. I measured it on 0.45.11 and
+0.45.12: the global `fetch` was mocked and counted by `request:start`; the saved `send` got
+`ECONNREFUSED`, `request:start` never fired, and MSW printed no error. The socket layer did see the
+connection and could parse the GET. But MSW is handed a request only by an interceptor that owns
+it, and ownership comes from the initiator (file 08 §8.3, step 4). The patched global runs the real
+`fetch` inside a request context whose initiator is the `Request`. The saved reference skips the
+patch, so there's no context, the initiator falls back to the bare socket, and neither
+`initiator instanceof Request` nor `initiator instanceof http.ClientRequest` holds. Saving the
+reference after `server.listen()` fixed it in the same script, because `send` was then the
+patched function.
+
+So a socket-level interceptor needs attribution as well as bytes: which client, and which request.
+That's the same request context the 0.45.12 fix leans on. The cures are to start interception
+before any module that captures `fetch` is loaded, or to make the client look `fetch` up when it
+calls it (`(...args) => fetch(...args)`).
+
+**2. Two causes of `fetch failed`.**
+
+`InternalError: [MSW] Cannot bypass a request…` means MSW was handed the request, looked for a
+handler, found none, and under `"error"` refused to send it on. It also printed
+`[MSW] Error: intercepted a request without a matching request handler` with the method and URL.
+The request never left the process; fix the handlers.
+
+The `AggregateError` of `ECONNREFUSED` means Node opened a real TCP connection and nothing
+answered. MSW never decided anything (no MSW error was printed), so the layer below it either
+passed the connection through (§8.4) or couldn't attribute the request (question 1). Two errors,
+because `localhost` resolves to `::1` and `127.0.0.1`, and with `autoSelectFamily` on by default
+Node tries each in turn and reports all the failures together. Port 3000, because the request URL
+was relative and resolved against the page's URL, which Vitest's jsdom environment defaults to
+`http://localhost:3000`. (jsdom's own default, `about:blank`, can't resolve a relative URL at all.)
+
+**3. Three requests on new connections, before the fix.**
+
+| Request | When undici writes | Outcome |
+|---|---|---|
+| GET | Request line and headers at once, through `writeBuffer`, as it dispatches the request onto the new connection | Bytes arrive before the `setImmediate` check; parsed as HTTP, claimed, mocked |
+| POST, small JSON string body | `fetch` hands the body over as an async generator, and `AsyncWriter.write` writes the headers with the first chunk. For a small string, that chunk is ready almost at once | In time: 0 of 200 escaped in my runs |
+| POST, streamed body, first chunk after 20 ms | Nothing for 20 ms. The client attached its reader on connect, so the check fires long before | Still `PENDING`, `isHttpConnection` still undefined: `passthrough()`. Escaped 3 runs out of 3, never seen by MSW |
+
+What decides it in undici is `AsyncWriter.write`'s `if (bytesWritten === 0)`: a request with a
+body writes nothing, headers included, until its body produces bytes.
+
+**4. Why it passed alone and failed in the suite.**
+
+A request escapes only if both hold:
+
+1. **It's on a connection that hasn't carried HTTP yet**, a new one or one undici reopened after
+   an abort. The check runs only while `isHttpConnection` is undefined, so a request on a
+   kept-alive connection the mock has already claimed is safe.
+2. **The client writes nothing within one `setImmediate` of starting to read**, because its body is
+   late or because the connection sits idle until a later request is written to it.
+
+A full suite on a loaded machine makes both likelier. More requests overlap, and undici's pool
+opens a new connection whenever none is free (no limit by default). Components unmount mid-fetch
+between tests, and aborts make undici reopen idle connections. Undici closes a connection that's
+been idle longer than `keepAliveTimeout` (4 s by default), so the next request after a pause needs
+a new one. And a busy loop pushes writes later. A lone run
+mostly reuses one claimed connection and writes promptly.
+
+**5. "`^0.45.11`, so upgrading guarantees the fix."**
+
+Below 1.0 a caret allows patch updates only: `^0.45.11` means `>=0.45.11 <0.46.0-0`, and that
+admits 0.45.11, which doesn't have the fix. Upgrading `msw` brings the fix in because the package
+manager picks the newest matching version when it rewrites that lockfile entry, not because the
+range demands it. A lockfile still holding 0.45.11 satisfies the range without the fix. To confirm,
+look at what's resolved: `npm ls @mswjs/interceptors`, or the lockfile entry, and check it's 0.45.12
+or later. To guarantee it, add an override, as file 08's scratch projects did:
+
+```json
+"overrides": { "@mswjs/interceptors": "0.45.12" }
+```
+
+An exact pin also blocks later fixes until you raise it, so treat it as a floor you revisit.
+
+**6. What the fix gives up, and an independent check.**
+
+The comment says an auxiliary connection a custom agent opens for the request (for example in
+`createConnection`) shares the request's context, so it's kept pending too: "nothing tells it apart
+from the request's own connection at this point". A server-first connection opened inside a
+request's context now waits for client bytes that will never come, where before it would have
+been passed through.
+
+The independent check is a tripwire. Point the origin your tests resolve against at a real local
+server that answers nothing and counts connections, and after each test assert the count is
+still zero, naming the test. Every request in a mocked suite should be answered in-process, so any
+connection is an escape. It then fails in the test that caused it, with a clear message, whatever
+the timing and whatever the interceptor's version, and it can't reach a dev server on port 3000
+either. File 08 shows it in two standalone scripts (§8.4, §8.5); I haven't wired it into a Vitest
+suite, so the configuration is yours to work out.
+
+---
+
 ## Things to try
 
 1. **Break a key on purpose.** In a scratch app with TanStack Query and its Devtools, remove a
@@ -405,6 +507,10 @@ pattern meaning one `$`. That's the kind of fix that's wrong on the first try.
    `toZonedDateTime(zone)` doesn't start at `00:00`.
 5. **Audit a codebase for `|| ` defaults.** `grep -nE '\|\| (0|\x27\x27|""|false)'` and classify each
    hit: is `0`/`""`/`false` a valid value there? If yes, it's a bug waiting for that value.
+6. **Watch a connection escape.** Run file 08's `late-body.ts` in two scratch projects, one pinning
+   `@mswjs/interceptors` 0.45.11 and one 0.45.12, with `DEBUG='interceptors:*' DEBUG_LEVEL=verbose`,
+   and find the `-> passthrough!` line for the 20 ms request. Then try delays of 0, 1, 2 and 5 ms
+   on the old version and find where escapes start on your machine.
 
 ---
 
@@ -419,4 +525,7 @@ pattern meaning one `$`. That's the kind of fix that's wrong on the first try.
 - "Has Safari shipped Temporal yet?" (File 04 §4.7 reflects November 2026.)
 - "How do I model a PATCH that can set a field to `null` *and* remove it, when Merge Patch can't?"
 - "Show me a merge utility that's safe against prototype pollution, and why."
+- "My mocked test fails with `fetch failed`. Here's the cause and the interceptor log: where did the
+  request go?"
+- "Should these tests mock at the socket, in a Service Worker, or against a stub server?"
 - "Is my mental model right? Here's what I think happens: …"

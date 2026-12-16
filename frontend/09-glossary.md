@@ -1,4 +1,4 @@
-# 8. Glossary
+# 9. Glossary
 
 Reference, not reading. The file in brackets is where the term is taught.
 
@@ -93,3 +93,22 @@ Reference, not reading. The file in brackets is where the term is taught.
 | **Point-free callback** | Passing `f` instead of `x => f(x)`; `f` then receives whatever arguments the caller supplies (07) |
 | **Exhaustiveness check** | Assigning the leftover value to `never` in a `switch` default so a missing case fails to compile (07) |
 | **Replacement patterns** | `$&`, `` $` ``, `$'`, `$$`, `$1` in a string passed to `replace`; not applied to a replacer function's result (07) |
+
+## Testing against a mocked network
+
+| Term | Meaning |
+|---|---|
+| **`AsyncLocalStorage`** | Node's store that follows a call through the asynchronous work it starts; the interceptor uses one to know which request opened a connection (08) |
+| **`autoSelectFamily`** | Node's default of trying each address a host resolves to in turn; when all fail, the error is an `AggregateError` with one error per address (08) |
+| **Caret range** (`^0.45.11`) | Below 1.0, allows patch updates only (`>=0.45.11 <0.46.0-0`), so it still admits 0.45.11 itself (08) |
+| **Escaped request** | A request in a mocked test that reached the real network; its `fetch failed` has a socket error as its cause, not the mock's (08) |
+| **Keep-alive pool** | The open connections an HTTP client reuses; a request gets a new connection only when none is free (08) |
+| **MSW** (Mock Service Worker) | A mocking library: a Service Worker in browsers, `setupServer` with socket-level interception in Node (08) |
+| **`onUnhandledFrame`** | MSW 3's option for requests no handler matches (formerly `onUnhandledRequest`); `"error"` fails them, but only the ones MSW is handed (08) |
+| **Passthrough** | The interceptor handing a connection to the real network instead of answering it (08) |
+| **Request context** | The interceptor's record of which intercepted call is running; from 0.45.12, a connection opened inside one is never passed through for being silent (08) |
+| **Server-first protocol** | One where the server speaks first, such as a database handshake; the reason the read-first passthrough rule existed (08) |
+| **`setImmediate`** | Runs a callback in the event loop's check phase, after the current I/O callbacks; "one `setImmediate`" is the window the old rule gave a client to write (08) |
+| **Socket-level interception** | Mocking by intercepting Node's TCP and TLS sockets beneath every HTTP client, then parsing what clients write (08) |
+| **Stub server** | A real HTTP server on a local port that the code under test is pointed at (08) |
+| **Tripwire server** | A real server that answers nothing and counts connections, so any escape shows up as a number (08) |
