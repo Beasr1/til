@@ -38,7 +38,8 @@ Stage 3 · design ........... interview/system-design
 
 Side tracks — independent, start any time
   web ................ css, static-sites, frontend   (http/01 and 05 help)
-  trust & hardware ... signatures ──► pki ──► android;  smartcards, firmware-update
+  trust & hardware ... signatures ──► pki ──► android;  encryption, smartcards, firmware-update
+  shipping clients ... binary-size, on-device-performance, one-core-many-platforms   (each stands alone; rust helps)
   biometrics ......... fingerprint;  face ──► face/spoof
 
 Track — real-time networking   (after stage 1, plus http/04)
@@ -106,8 +107,14 @@ flowchart LR
         sig -.-> fw[firmware-update]
         sig -.-> andr[android]
         sig -.-> pki[pki]
+        sig -.-> enc[encryption]
         pki --> andr
         pki -.-> sc
+    end
+
+    subgraph C["Shipping clients"]
+        bs[binary-size] -.-> odp[on-device-performance]
+        odp -.-> ocmp[one-core-many-platforms]
     end
 
     subgraph B["Biometrics"]
@@ -116,6 +123,8 @@ flowchart LR
     end
 
     http05["http/05<br/>(stage 2)"] -.-> ss
+    rustc["rust<br/>(real-time track)"] -.-> bs
+    rustc -.-> ocmp
 ```
 
 **The real-time networking track**
@@ -150,8 +159,9 @@ flowchart LR
 | **2 — Backend in production** | [http](http/README.md), [go-services](go-services/README.md), [api-orchestration](api-orchestration/README.md), [postgres](postgres/README.md), [kafka](kafka/README.md), [clickhouse](clickhouse/README.md), [vector-search](vector-search/README.md), [schema-evolution](schema-evolution/README.md), [mongodb](mongodb/README.md), [observability](observability/README.md) | How the pieces of a real service fail, one at a time | http → go-services → postgres → kafka → clickhouse (needs postgres/10 and kafka/03). api-orchestration after go-services (needs its files 01, 02, 04 and 05). vector-search, schema-evolution and mongodb any time. observability reads best after go-services (and kafka/01 for its queue chapter) but needs neither |
 | **3 — Putting it together** | [system-design](interview/system-design/README.md) | Designing a whole system and defending it. Links back into stage 2 for depth | After stage 1. Stage 2 makes it far richer but isn't required |
 | **Web** | [css](css/README.md), [static-sites](static-sites/README.md), [frontend](frontend/README.md) | Building and shipping front ends, and the data they handle | Independent of each other. frontend assumes a little React and TypeScript; http/08 and postgres/05 are optional companions. static-sites assumes general HTTP/TLS; http/01 and 05 cover it |
-| **Trust and hardware** | [signatures](signatures/README.md), [pki](pki/README.md), [smartcards](smartcards/README.md), [firmware-update](firmware-update/README.md), [android](android/README.md) | What "signed" and "verified" actually prove, and how devices take, run and attest code | signatures first gives the vocabulary (integrity vs authenticity) the others lean on. Then pki, which `android/11` states as a prerequisite and which `smartcards/07` reads better after. firmware-update stands alone |
+| **Trust and hardware** | [signatures](signatures/README.md), [encryption](encryption/README.md), [pki](pki/README.md), [smartcards](smartcards/README.md), [firmware-update](firmware-update/README.md), [android](android/README.md) | What "signed" and "verified" actually prove, how a channel stays secret (up to post-quantum), and how devices take, run and attest code | signatures first gives the vocabulary (integrity vs authenticity) the others lean on. encryption reads well after it (its HMAC and exact-bytes chapters help) but needs nothing. Then pki, which `android/11` states as a prerequisite and which `smartcards/07` reads better after. firmware-update stands alone |
 | **Real-time networking** | [rust](rust/README.md), [peer-to-peer](peer-to-peer/README.md), [realtime-audio](realtime-audio/README.md) | Building networked, live systems: Rust for a Go programmer, direct connections through NATs, and voice end to end | peer-to-peer needs http/04 (QUIC) and cs-fundamentals file 09 (stated). realtime-audio builds on cs-fundamentals files 02 and 04; its examples use Rust crates, so rust first helps. rust assumes you already write Go |
+| **Shipping clients** | [binary-size](binary-size/README.md), [on-device-performance](on-device-performance/README.md), [one-core-many-platforms](one-core-many-platforms/README.md) | Shipping native and web clients: how big they are, how fast they run on the phones people own, and how one shared core serves Android, iOS and the web | Each stands alone. binary-size first if you read them in order: on-device-performance points back to it for a dropped GPU stack and archived symbols, and one-core-many-platforms points to both. rust/04 and rust/08 give depth to binary-size, rust/09 to one-core-many-platforms' boundary chapter |
 | **Biometrics** | [fingerprint](fingerprint/README.md), [face](face/README.md) → [face/spoof](face/spoof/README.md) | Recognition, its metrics, and attacks on it | `face/01` before `face/spoof` (stated). fingerprint is independent; its metrics chapter complements `face/01` |
 
 ---
@@ -169,6 +179,9 @@ flowchart LR
   peer-to-peer → realtime-audio.
 - **Building a workflow or integration platform.** http → go-services (01, 02, 04 and 05
   at least) → api-orchestration.
+- **Shipping an SDK or a mobile client.** one-core-many-platforms (01, 02 and 04 at least) →
+  on-device-performance → binary-size. Add android and encryption if it handles identities or
+  secrets.
 - **A side track for its own sake.** Each side track stands alone. Start with its first
   course in the table above.
 
@@ -180,9 +193,11 @@ flowchart LR
 |---|---|---|
 | [android](android/README.md) | How an Android app is isolated, signed, booted and attested, and how each defence is attacked | `01-the-android-platform` |
 | [api-orchestration](api-orchestration/README.md) | Engines that chain API calls: graphs and joins, data between steps, retries, SSRF, API contracts, recording runs and following them live, checking every way ends in an answer, and agents that build workflows | `01-foundations` |
+| [binary-size](binary-size/README.md) | Why a shipped binary is the size it is: the four sizes, sections and symbols, attribution, dependencies and features, compiler and linker settings, fonts and models, the web, and keeping it small | `01-foundations` |
 | [clickhouse](clickhouse/README.md) | What ClickHouse does with the rows an application sends it | `01-what-clickhouse-does-with-a-table` |
 | [css](css/README.md) | Stateful, animated UI with little or no JavaScript | `01-foundations` |
 | [docker](docker/README.md) | The build cache, and how it ships broken images silently | `01-images-and-layers` |
+| [encryption](encryption/README.md) | Secure channels from the five parts up: AEAD and nonces, key exchange and derivation, entropy, what a quantum computer breaks, ML-KEM, hybrid key exchange and hybrid TLS, an app-layer hybrid session, and rolling out a crypto change | `01-foundations` |
 | [face](face/README.md) | Face biometrics: shared statistics, then areas (`spoof/`) | `01-estimating-error-rates` |
 | [fingerprint](fingerprint/README.md) | Fingerprint matching and templates, from scratch | `01-what-is-a-fingerprint` |
 | [firmware-update](firmware-update/README.md) | Replacing the code inside a USB device, and proving it worked | `01-why-firmware-updates-are-hard` |
@@ -194,6 +209,8 @@ flowchart LR
 | [kafka](kafka/README.md) | What Kafka actually promises an application | `01-what-kafka-is` |
 | [mongodb](mongodb/README.md) | Unique, partial and multikey indexes, live index changes, tenant-safe queries, paging and joins on MongoDB | `01-what-mongodb-does-with-a-query` |
 | [observability](observability/README.md) | Making a distributed system explain itself with OpenTelemetry: traces across services and queues, logs that know their trace, what not to record, and audit trails | `01-what-observability-is` |
+| [on-device-performance](on-device-performance/README.md) | Making apps fast enough on real phones: budgets, measuring on devices, cores and threads, GPU or CPU, per-frame work, start-up, the main thread, and memory | `01-foundations` |
+| [one-core-many-platforms](one-core-many-platforms/README.md) | One shared core for Android, iOS and the web: drift and the cost of sharing, layers and seams, the FFI boundary, a core without I/O, testing without devices, and the public API | `01-foundations` |
 | [peer-to-peer](peer-to-peer/README.md) | Connecting two machines directly when both sit behind NATs and firewalls | `01-foundations` |
 | [pki](pki/README.md) | Certificate chains: what an issuer CA is, building vs validating a path, and the trust store you have to operate | `01-what-a-certificate-is` |
 | [postgres](postgres/README.md) | Indexes, live schema changes, migrations, invariants a constraint can't hold, and transactions through a pool on a busy database | `01-what-postgres-does-with-a-query` |
