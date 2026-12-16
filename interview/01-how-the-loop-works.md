@@ -96,7 +96,7 @@ flowchart LR
     MC --> DSA[DSA round<br/>2 problems]
     DSA --> D[LLD / HLD<br/>HLD more likely at SDE-2+]
     D --> HM[Hiring manager]
-    style MC fill:#f9d77e,stroke:#b8860b
+    style MC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 Examples from candidate reports: a Flipkart SDE-2 loop in 2026 with a 75-minute HackerEarth
@@ -175,7 +175,7 @@ flowchart TD
     A --> A2[Proctoring and<br/>cheating detection]
     A --> A3[Bring back<br/>in-person rounds]
     B --> B1[AI-assisted coding rounds<br/>on real codebases]
-    style B1 fill:#f9d77e,stroke:#b8860b
+    style B1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 ### Direction 1: restrict it

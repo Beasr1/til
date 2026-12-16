@@ -48,7 +48,7 @@ flowchart LR
     R -->|"2. on miss"| DB[("links DB<br/>leader + replicas")]
     W["create API"] --> ID["<b>ID generation</b>"]
     ID --> DB
-    style ID fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style ID fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 **Deep dive 1: generating codes.** The interesting part, highlighted above.
@@ -136,7 +136,7 @@ flowchart LR
     GW -->|"allowed"| API["API handlers"]
     GW -->|"over limit"| E["429 + Retry-After"]
     CFG["rules config"] -.-> GW
-    style R fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style R fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 **Deep dive: atomicity.** The per-process token bucket in file 08 is correct because one lock
@@ -208,7 +208,7 @@ flowchart LR
     CS -->|"2. who's online where?"| P[("presence / session map<br/>user → gateway")]
     CS -->|"3a. route to gateway 2"| G2
     CS -->|"3b. offline"| PUSH["push notification<br/>(APNs / FCM)"]
-    style CS fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style CS fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 **Deep dive 1: ordering.** Clocks on phones disagree, so `sent_at` can't order messages.
@@ -268,7 +268,7 @@ flowchart TD
     Q -->|yes| R["store only;<br/><b>merge in at read time</b>"]
     W --> F["feed read =<br/>precomputed list<br/>+ celebrity posts merged in"]
     R --> F
-    style Q fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style Q fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 The **hybrid** in the diagram is the standard answer: push for ordinary users, pull for the

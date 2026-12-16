@@ -44,7 +44,7 @@ one 20 ms Opus packet at 32 kbit/s over IPv4 + UDP + RTP, 1 character = 2 bytes:
 └──── headers: 40 B ───┘
 ```
 
-IPv4 + UDP + RTP is 40 bytes on every packet, half again the size of the 80-byte payload.
+IPv4 + UDP + RTP is 40 bytes on every packet, half the size of the 80-byte payload.
 Encryption and any tunnelling add more. That's why frame size matters for bandwidth, not
 just latency.
 

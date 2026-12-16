@@ -521,8 +521,8 @@ flowchart LR
     A -.->|"wanted by"| T2(["Thread 2"])
     T2 -->|"holds"| B["lock B"]
     B -.->|"wanted by"| T1
-    style T1 fill:#6a040f,stroke:#ffba08,color:#fff
-    style T2 fill:#6a040f,stroke:#ffba08,color:#fff
+    style T1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 That's a **resource-allocation graph**. With one instance of each resource, a cycle

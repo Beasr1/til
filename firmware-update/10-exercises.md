@@ -19,7 +19,7 @@ is the thing you just broke. Retry is only possible because of a *separate* comp
 bootloader — that the plan never mentioned and that may or may not exist.
 
 A third, smaller one: application updates can be rolled back from a copy the system kept.
-Nobody kept a copy here unless you arranged it (chapter 5).
+Nobody kept a copy here unless you arranged it ([chapter 5](05-single-bank-and-dual-bank.md)).
 
 **2. A clean error, and a dead device.**
 
@@ -50,7 +50,7 @@ The difference is whether the code that accepts a new image is **inside the regi
 replaced**. If the update path lives in the application, replacing the application replaces
 the updater, and a failure removes your only means of retrying. If the bootloader is a
 separate region that this path cannot write — DFU-mode memory maps mark such a region
-read-only (chapter 4) — then the worst case is a broken application and an intact
+read-only ([chapter 4](04-dfuse-and-the-memory-map.md)) — then the worst case is a broken application and an intact
 bootloader, which is recoverable over USB, indefinitely.
 
 The question to ask a vendor: *"Is the bootloader in a region this update can erase or
@@ -101,7 +101,7 @@ will not initiate DFU". You get a device that looks like it ignored you.
 The device is resetting in the middle of composing the reply. There is no reason to expect
 one, and treating its absence as failure turns a successful reboot into a reported error —
 after which the tool typically gives up, leaving the device in the bootloader (question 2
-of chapter 1).
+of [chapter 1](01-why-firmware-updates-are-hard.md)).
 
 The correct test is not "did it answer" but "did it come back as the bootloader". Send the
 command, ignore a missing reply, and poll for the bootloader's appearance against a
@@ -195,10 +195,10 @@ Then clear the error with `DFU_CLRSTATUS` before doing anything else.
 
 You cannot read the existing firmware out, so:
 
-- **No backup.** The host-as-second-bank strategy of chapter 5 is unavailable, and with it
+- **No backup.** The host-as-second-bank strategy of [chapter 5](05-single-bank-and-dual-bank.md) is unavailable, and with it
   rollback — there is nothing to roll back *to*.
 - **No read-back verification.** You cannot compare what is on the device with what you
-  sent, so you are trusting status words, which chapter 4 shows can be clean while the
+  sent, so you are trusting status words, which [chapter 4](04-dfuse-and-the-memory-map.md) shows can be clean while the
   flash is unchanged.
 
 What you do instead: get the previous image from the vendor and keep it, so a rollback is
@@ -226,7 +226,7 @@ the write was fine and nobody told it to restart.
 microcontrollers this class is usually applied to, so it is rarely a practical limit.
 
 It may not be a limit at all, because an extension can give `wBlockNum` a different
-meaning. In DfuSe (chapter 4) the block number is not a running counter but an *index into
+meaning. In DfuSe ([chapter 4](04-dfuse-and-the-memory-map.md)) the block number is not a running counter but an *index into
 a window*: the address is `((wBlockNum − 2) × wTransferSize) + Address_Pointer`, and the
 pointer can be moved between transfers. The host re-points instead of counting on, so the
 wrap never arrives.
@@ -282,7 +282,7 @@ it back would attempt to write the bootloader region — which the device will r
 
 Before it is a backup it has to be **trimmed to the application image** — cut to the size
 the image's own header declares, or to the bounds of the writeable region from the memory
-map — and then **re-parsed and validated** as if it were an incoming image (chapter 5). A
+map — and then **re-parsed and validated** as if it were an incoming image ([chapter 5](05-single-bank-and-dual-bank.md)). A
 file that will not parse is not a rollback; it is a file.
 
 **5. Erase, then immediately Erase again.**
@@ -349,7 +349,7 @@ It is immediately before the first erase — the last instant at which the devic
 a complete working program.
 
 Before it: honour cancellation, unwind, leave the device as you found it (including telling
-the bootloader to leave, per chapter 2). After it: the operation runs to completion and
+the bootloader to leave, per [chapter 2](02-getting-into-a-programmable-state.md)). After it: the operation runs to completion and
 reports what happened — succeeded, rolled back, or failed. There is no third answer that is
 true, so the cancel affordance should be gone.
 
@@ -621,7 +621,7 @@ didn't prove "a clean customer machine will install it silently".
 Two ways to make the check mean what you wanted: verify on a machine whose stores match a
 customer's, or require the chain to end at the root you expect customers to have (SignTool's
 `/r <RootSubjectName>` does exactly that). And
-when the trust failure degrades to a dialog, test the unattended path (chapter 7 §the failure
+when the trust failure degrades to a dialog, test the unattended path ([chapter 7](07-the-windows-driver-problem.md) §the failure
 is a dialog).
 
 **5. The certificate expires; one script's packages survive and the other's don't.**
@@ -698,7 +698,7 @@ In rough order of risk. Everything in the first group writes nothing.
 9. For a device in front of you, write down where the commit point would be and what your
    tool would do on each side of it.
 10. Work out what an attacker with physical access could write to this device, and which of
-    your controls — if any — would be in their way. Write the honest sentence from chapter 6
+    your controls — if any — would be in their way. Write the honest sentence from [chapter 6](06-integrity-is-not-authenticity.md)
     for your own product.
 11. Identify every wait in your update path and what happens if it expires. For each one,
     say what state the device is left in and whether anything puts it back.

@@ -7,7 +7,7 @@ None of it is difficult. All of it is the kind of thing people agree with in pri
 skip under time pressure, and the cost is invisible until you're three weeks into a lead that
 was dead on day one.
 
-## 4.1 Pre-register the decision criteria
+## 3.1 Pre-register the decision criteria
 
 Before you collect anything, write down the number that would make you **stop**.
 
@@ -28,7 +28,7 @@ into an observation.
 It matters most for the leads you're attached to, which is exactly when nobody wants to write
 one.
 
-## 4.2 n = 1 is not a result
+## 3.2 n = 1 is not a result
 
 A single sample that separates perfectly is not evidence of separation. It is one sample.
 
@@ -47,7 +47,7 @@ constrains nothing at all.
 > anything on a handful of samples, ask: how many different signals did I try before this one
 > separated? That number is the multiple-comparisons correction nobody applies.
 
-## 4.3 A signal that needs a small margin will not survive implementation
+## 3.3 A signal that needs a small margin will not survive implementation
 
 A measurement that separates classes by 1.2× offline will not separate them in production.
 
@@ -60,7 +60,7 @@ The rule this yields: **treat the offline margin as an upper bound on the deploy
 and require it to be large.** A 5× separation might survive as 2×. A 1.2× separation will not
 survive as anything.
 
-## 4.4 Offline and on-device are different instruments
+## 3.4 Offline and on-device are different instruments
 
 Related, and worth stating separately because it catches people who already believe §3.3.
 
@@ -91,7 +91,7 @@ flowchart LR
     style T2 fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
-## 4.5 Freeze the threshold before you touch the test set
+## 3.5 Freeze the threshold before you touch the test set
 
 Split your data into **calibration** and **test** before measuring anything. Choose the
 threshold on calibration. Then evaluate on test, once.
@@ -122,7 +122,7 @@ flowchart TD
     style FIT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
-## 4.6 Check that your ground truth varies
+## 3.6 Check that your ground truth varies
 
 An analysis can be inconclusive not because the method failed but because the **reference
 didn't move**.
@@ -134,7 +134,7 @@ results. You cannot tell them apart, and it is easy to read the agreement as suc
 Before trusting a comparison against ground truth, plot the ground truth. If it doesn't vary
 across your set, the set cannot validate anything and you need a different one.
 
-## 4.7 Label from the artefact, not from memory
+## 3.7 Label from the artefact, not from memory
 
 Label every sample from the recording itself, at the time, and store the label with the data.
 
@@ -153,7 +153,7 @@ Two specific traps worth naming:
   requires needs the species. Retrofitting either from filenames later is miserable and
   error-prone.
 
-## 4.8 Look at the data before you build the harness
+## 3.8 Look at the data before you build the harness
 
 The single highest-return habit in this list: **dump the raw samples and look at them** before
 building any orchestration around them.
@@ -166,7 +166,7 @@ The related one: **search the literature early**. Finding, at attempt nine, a pa
 the exact failure mode you've been hitting is a common and avoidable experience. An hour of
 searching before the first prototype is worth more than the same hour at any later point.
 
-## 4.9 Keep a corrections file
+## 3.9 Keep a corrections file
 
 Write down the claims you made that turned out to be wrong, and why.
 

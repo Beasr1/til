@@ -419,7 +419,7 @@ flowchart TD
     S --> H1["<b>HTTP/1.1</b> — RFC 9112<br/>text lines, one message at a time"]
     S --> H2["<b>HTTP/2</b> — RFC 9113<br/>binary frames, many streams on one TCP connection"]
     S --> H3["<b>HTTP/3</b> — RFC 9114<br/>frames on QUIC streams, over UDP"]
-    style S fill:#f9d77e,stroke:#b8860b,color:#000
+    style S fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 A `GET` for `/docs/intro` that returns `200` with an HTML body means exactly the same thing

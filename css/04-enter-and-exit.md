@@ -147,7 +147,7 @@ Measured with a 1s linear transition to a 90px `auto` height: with the default
 (`numeric-only`), height was already 90px at 500ms; with `allow-keywords`, 43.5px at 500ms
 and 90px at 1.2s.
 
-Two limits from the spec: it's keyword ↔ length only — two *different* keywords
+One limit from the spec: it's keyword ↔ length only — two *different* keywords
 (`min-content` ↔ `max-content`) still don't interpolate.
 
 **Support is the real constraint.** As of October 2026, MDN lists `interpolate-size` (and the

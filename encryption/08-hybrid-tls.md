@@ -212,7 +212,7 @@ supports the group, and the "other end" is whoever terminates TLS:
 flowchart LR
     APP["App<br/>(offers hybrid)"] -->|"TLS hop 1"| EDGE["CDN / WAF /<br/>client's proxy"]
     EDGE -->|"TLS hop 2<br/>(separate handshake)"| ORIGIN["Origin<br/>server"]
-    style EDGE fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style EDGE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 Each hop is its own handshake with its own group. Hop 1 is post-quantum only if the edge supports

@@ -16,18 +16,25 @@ Each direction sends a framed block with a length. A response block carries the 
 the two status bytes together. Nothing more needs saying, which is why it is the model
 everyone carries in their head.
 
-## T=0 is byte-oriented, and cannot do that
+## T=0 is byte-oriented, and moves data one way per exchange
 
-T=0 predates T=1 and is much simpler electrically. Its constraint is that a response is
-**either** data **or** a status word, never both in one exchange. The card therefore uses
-two status words as a negotiation:
+T=0 predates T=1 and is much simpler electrically. Its constraint is that a command header
+has a single length byte, `P3`, which is either the number of bytes going to the card or the
+number expected back. Data therefore moves in **one direction per exchange**. A response can
+carry data and the status word together, as the exchanges below show, but a command that both
+sends and receives data (case 4) has to be split in two
+([ETSI TS 102 221](https://www.etsi.org/deliver/etsi_ts/102200_102299/102221/18.04.00_60/ts_102221v180400p.pdf)
+§7.3.1.1, the UICC specification built on ISO 7816-3). The card steers this with two status
+words:
 
 | Status | The card is saying | You must |
 |---|---|---|
 | `61 XX` | "I have `XX` bytes of response for you" | Send `GET RESPONSE` — `00 C0 00 00 XX` |
 | `6C XX` | "Your `Le` was wrong; use `XX`" | Re-send **the same command** with `Le = XX` |
 
-**Neither is an error.** Both mean *success, with a follow-up*.
+**Neither means give up.** `61 XX` is success with data waiting. `6C XX` means the card
+aborted the command over a wrong `Le` and wants it again with `XX`; ISO 7816-4 files it under
+"checking errors", but it is one your code recovers from, not one it reports.
 
 A worked exchange, where the card corrects the length:
 
@@ -64,7 +71,7 @@ flowchart LR
         B4 --> B2
         B2 -->|"data … 90 00"| B5["done"]
     end
-    ZERO -.-> NOTE["61 XX and 6C XX are <b>not errors</b>:<br/>success, with a follow-up"]
+    ZERO -.-> NOTE["neither means <b>give up</b>:<br/>61 XX = success, data waiting<br/>6C XX = re-send with Le = XX"]
 
     style A2 fill:#264653,stroke:#8ecae6,color:#fff
     style B2 fill:#4a2545,stroke:#e0aaff,color:#fff
@@ -137,14 +144,19 @@ flowchart LR
 while accepting an explicit smaller length. Asking for a length you actually want costs
 nothing, because a card that disagrees answers `6C XX` and the loop above corrects it.
 
-**Extended-length APDUs don't exist.** Transfers longer than 255/256 bytes must be chunked
-by the caller, typically by reading a file in offsets.
+**Extended-length APDUs can't be sent as they are.** ISO 7816-4 defines a way through: long
+command data split across `ENVELOPE` commands, long responses pulled back with repeated
+`GET RESPONSE`. That only works if the card implements `ENVELOPE`, and PC/SC's T=0 path
+accepts short APDUs only: "Only the short format of Lc and Le is supported, i.e. one byte
+long" ([PC/SC Part 3](https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf)).
+So in practice the caller chunks anything longer than 255/256 bytes, typically by reading a
+file in offsets.
 
 ## Check yourself
 
 1. A card answers `6C 4E`. Write the exact next APDU you send, given the original was
    `80 CA 00 66 00`.
-2. Why can't a T=0 card return data and a status word in the same exchange? Answer in
+2. Why does a T=0 command that both sends and receives data take two exchanges? Answer in
    terms of what the protocol carries, not history.
 3. Your capability probe reports "not supported" on one card and works on another, with
    identical code. The ATRs differ in one nibble. Which nibble, and what is happening?

@@ -155,8 +155,10 @@ The official Go SDK is [`github.com/modelcontextprotocol/go-sdk`](https://github
 at v1.8.0 (4 September 2026); its README lists 2026-07-28 as the latest specification it
 supports, from v1.7.0 onwards. It needs Go 1.25. With Go 1.24.4 and the default
 `GOTOOLCHAIN=auto`, adding it to §7.5's example printed
-`requires go >= 1.25.0; switching to go1.26.9` and raised the module's `go` line to 1.25.0, and
-every later build ran on a downloaded Go 1.25.0.
+`requires go >= 1.25.0; switching to go1.26.9` and raised the module's `go` line to 1.25.0
+without adding a `toolchain` line (recent `go` commands no longer write one:
+[golang/go#65847](https://github.com/golang/go/issues/65847)), so every later build ran the
+version the `go` line names, a downloaded Go 1.25.0.
 [go-services file 08](../go-services/08-when-a-dependency-moves-your-toolchain.md) explains
 the mechanism.
 

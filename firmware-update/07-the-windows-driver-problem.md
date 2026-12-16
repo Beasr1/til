@@ -15,7 +15,7 @@ it at all.
 
 This is a platform problem rather than a protocol problem, and it lands at the worst
 possible moment in the sequence — after the device has already rebooted into its
-bootloader, which is exactly the stuck state chapter 2 warned about.
+bootloader, which is exactly the stuck state [chapter 2](02-getting-into-a-programmable-state.md) warned about.
 
 ## WinUSB, and the two ways to get it
 
@@ -88,7 +88,7 @@ requests for that descriptor." A firmware fix that adds the descriptor will ther
 nothing on a machine that has already met that device, until the cached entry is cleared.
 
 ⚠️ **The key is per VID/PID/revision.** Which means the bootloader — a *different* product
-id, by DFU 1.1's own recommendation (chapter 2) — has its own entry and its own answer.
+id, by DFU 1.1's own recommendation ([chapter 2](02-getting-into-a-programmable-state.md)) — has its own entry and its own answer.
 A device can be perfectly WCID in normal mode and not WCID at all in DFU mode. Probe the
 bootloader specifically; do not infer it from the running device.
 
@@ -302,7 +302,8 @@ version behave differently from machines installed fresh, for reasons nobody wil
 waiting for a device that is right there on the bus. Nothing about "device did not
 re-enumerate in DFU mode" suggests "install a driver". On Windows specifically, when the
 bootloader is not found after a reboot that appeared to succeed, say so in those words and
-point at the fix — and, per chapter 2, put the device back before giving up.
+point at the fix — and, per [chapter 2](02-getting-into-a-programmable-state.md), put the device back before giving up. Here the tool
+can't reach the bootloader to do that, so the message must also say to power-cycle the device.
 
 ## Check yourself
 

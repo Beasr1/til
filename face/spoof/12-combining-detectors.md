@@ -124,7 +124,7 @@ OR       (1 of 3 to reject):   rejected
 A *k*-of-*N* vote with *k* ≥ 2 catches **nothing** in this scenario, at any threshold. The
 one detector that actually detected the attack is outvoted by two that could not see it.
 
-Now recall from file 08 §8.2 why you run several detectors at all: because they fail on
+Now recall from [file 08 §8.6](08-why-it-does-not-generalise.md#86-ensembling-is-not-automatically-better) why you run several detectors at all: because they fail on
 *different* things. That is the same as saying you expect exactly this scenario. A
 majority vote is therefore in tension with the reason the ensemble exists — it is at its
 weakest precisely where complementary detection was supposed to pay off.

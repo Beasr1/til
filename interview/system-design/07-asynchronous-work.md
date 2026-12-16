@@ -140,7 +140,7 @@ flowchart LR
     H -->|"transient<br/>(timeout, 503)"| RT["retry with backoff,<br/>or pause consuming"]
     H -->|"permanent<br/>(bad data, bug)"| DLQ["<b>dead-letter queue</b><br/>with original message<br/>and the reason"]
     DLQ --> HUMAN["alert; fix; replay"]
-    style DLQ fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style DLQ fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The classification matters: a transient failure sent to the dead-letter queue floods it

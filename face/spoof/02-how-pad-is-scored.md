@@ -82,7 +82,10 @@ ACER = (APCER + BPCER) / 2
 
 You will see this constantly, especially in papers using OULU-NPU. It is **deprecated in
 ISO/IEC 30107-3:2017** for industry PAD evaluation, while remaining in wide use in research
-papers and competitions — so you will keep meeting it, and should keep discounting it.
+papers and competitions — so you will keep meeting it, and should keep discounting it. (The
+deprecation is as reported by [LivDet-Iris 2020](https://arxiv.org/abs/2009.00749) and
+[Tolosana et al.](https://arxiv.org/abs/1902.11065); the standard's metric clauses are paywalled,
+so its exact wording isn't checked here.)
 
 The deprecation was correct, for a reason worth internalising: **averaging the two errors
 implies they cost the same.** They almost never do. Rejecting a genuine user costs a
@@ -148,8 +151,9 @@ flowchart LR
 
 ## 2.6 AUC, and what it hides
 
-**AUC** — *Area Under the ROC Curve*. One number in [0.5, 1], and the figure most PAD papers
-lead with.
+**AUC** — *Area Under the ROC Curve*. One number between 0 and 1, where 0.5 is chance and
+anything below it means the scores are inverted ([Fawcett 2006](https://doi.org/10.1016/j.patrec.2005.10.010),
+§7), and the figure most PAD papers lead with.
 
 Its appeal is that it needs no threshold: it summarises the score distributions across every
 operating point at once. That is also the objection. **You have to pick a threshold to ship**,
@@ -206,7 +210,7 @@ requirement is stated at.
 | BPCER @ APCER=x% | Tuning to a security target | — |
 | ACER / HTER | Quick comparison | Hides asymmetry; ACER deprecated |
 | EER | Comparing raw model quality | Threshold chosen with hindsight |
-| "Accuracy" | Nothing | See §2.7 |
+| "Accuracy" | Nothing | See §2.8 |
 
 ## 2.8 Why plain "accuracy" is worthless here
 
@@ -275,7 +279,7 @@ each, because each point was chosen by whoever wrote the paper.
 ## Check yourself
 
 1. Define APCER and BPCER without looking. Which one does a *user* feel?
-2. Why was ACER removed from the standard? Give a case where it actively misleads.
+2. Why does ISO/IEC 30107-3 deprecate ACER? Give a case where it actively misleads.
 3. A model reports EER 3%. Why can't you conclude it will make 3% errors in production?
 4. You test on 30 bona fide and 270 attacks. A model rejects everything. What's its
    accuracy, its APCER, and its BPCER?

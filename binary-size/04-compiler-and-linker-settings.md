@@ -117,7 +117,8 @@ text, median of five runs:
 The lost vectorisation that Cargo names is one plausible cause of `"z"`'s slowdown; less
 inlining in the hot loop is the other. I didn't profile which mattered here, and on a
 different workload the split would be different. What generalises is the shape: `"s"` was a
-modest trade, `"z"` bought another 9 % of size for a large slowdown.
+modest trade, `"z"` bought another 9 % of the original size (10 % off the `"s"` build) for a large
+slowdown.
 
 ```
   the regex build for macOS, fat LTO, one codegen unit, 77 MB of text

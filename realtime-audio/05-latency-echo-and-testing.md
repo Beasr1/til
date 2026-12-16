@@ -303,7 +303,7 @@ OS, needs no root, and is deterministic with a fixed seed.
 | Clock drift | Scale the sender's timing by 1.0001 | Catches buffers that slowly fill or starve (file 02 §2.7) |
 | Network change | Step the base delay from 20 ms to 120 ms mid-call | Exercises adaptation |
 
-A test matrix that covers the course in a dozen runs: {clean, 2% random, 5% bursty} loss ×
+A test matrix that covers the course in nine runs: {clean, 2% random, 5% bursty} loss ×
 {0, 20, 60 ms} jitter, with drift and wraparound always on. For each run, record the
 §5.3 metrics, and **listen** to at least the worst cases. A dashboard of concealment
 percentages won't tell you that the concealment sounds like a robot.

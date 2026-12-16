@@ -66,7 +66,7 @@ Size costs different people different things:
 - **Start-up.** Bytes that have to be read, mapped, relocated or (for WebAssembly) compiled
   before the first frame. A smaller binary isn't automatically faster to start, but one
   with fewer bytes of code and fewer pointers to fix up has less work to do at load time
-  ([file 02 §2.6](02-whats-inside-a-binary.md#27-relocations-the-cost-of-a-pointer)).
+  ([file 02 §2.7](02-whats-inside-a-binary.md#27-relocations-the-cost-of-a-pointer)).
 - **Someone else's budget, if you ship a library.** An SDK lives inside another team's app.
   Its megabytes count against their store limits and their conversion rate, and they'll
   notice before you do.
@@ -112,7 +112,7 @@ flowchart LR
   pkg --> comp["Store / CDN compression"]
   comp --> dl["Delivered download"]
   dl --> inst["Installed on device"]
-  style dl fill:#f5c542,stroke:#333,stroke-width:2px
+  style dl fill:#3a2410,stroke:#ffb703,color:#ffd6a5,stroke-width:2px
 ```
 
 ## 1.6 The working loop

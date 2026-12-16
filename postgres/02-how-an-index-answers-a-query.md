@@ -131,7 +131,10 @@ of them is cheap.
 An identifier made only of digits has an alphabet of ten. There are only 1,000
 possible all-digit trigrams. Every row contributes roughly one trigram per character, so
 each trigram appears in a large and growing share of the table. Every posting list is
-long, and a full-length search has to read about fifteen of them.
+long, and a full-length search has to read up to thirteen of them: inside `%…%` the pattern
+gets no padding, so fifteen characters give 15 − 2 = 13 trigrams, fewer if any repeat
+([`trgm_op.c`](https://github.com/postgres/postgres/blob/master/contrib/pg_trgm/trgm_op.c),
+`get_wildcard_part`).
 
 A back-of-envelope estimate, not a measurement: a table of *N* fifteen-digit values
 holds about 15*N* trigram entries spread over ~1,000 distinct trigrams, so the average
@@ -145,7 +148,7 @@ flowchart LR
     PL --> X["intersect<br/>the lists"]
     X --> R["recheck the candidates<br/>against the real pattern"]
     PL -.-> TXT["<b>natural-language text</b><br/>large alphabet, most trigrams rare:<br/>short lists, cheap to intersect"]
-    PL -.-> DIG["<b>digits only</b><br/>1,000 possible trigrams: average list<br/>about 15N / 1,000 rows, about fifteen<br/>lists per full-length search<br/><i>double the table, double the work</i>"]
+    PL -.-> DIG["<b>digits only</b><br/>1,000 possible trigrams: average list<br/>about 15N / 1,000 rows, up to thirteen<br/>lists per full-length search<br/><i>double the table, double the work</i>"]
 
     style TXT fill:#1b4332,stroke:#95d5b2,color:#fff
     style DIG fill:#6a1b1b,stroke:#ff8fa3,color:#fff

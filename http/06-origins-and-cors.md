@@ -13,7 +13,7 @@ Now you open a different tab on `games.example`. That page runs JavaScript, and 
 stops JavaScript from making HTTP requests. If it could run
 
 ```js
-const r = await fetch("https://bank.example/api/balance");
+const r = await fetch("https://bank.example/api/balance", { credentials: "include" });
 console.log(await r.text());   // your balance, sent with your cookie
 ```
 
@@ -169,8 +169,10 @@ sequenceDiagram
     participant S as api.example.com
     P->>B: fetch("https://api.example.com/items")
     B->>S: GET /items<br/>Origin: https://app.example.com
-    S->>B: 200 OK<br/>Access-Control-Allow-Origin: https://app.example.com
-    Note over B: Origin matches → hand the response to the page
+    rect rgba(149, 213, 178, 0.18)
+        S->>B: 200 OK<br/>Access-Control-Allow-Origin: https://app.example.com
+        Note over B: Origin matches → hand the response to the page
+    end
     B->>P: response body
 ```
 
@@ -206,9 +208,11 @@ supports the CORS protocol."
 sequenceDiagram
     participant B as Browser
     participant S as api.example.com
-    B->>S: OPTIONS /items/42<br/>Origin: https://app.example.com<br/>Access-Control-Request-Method: PUT<br/>Access-Control-Request-Headers: content-type
-    S->>B: 204 No Content<br/>Access-Control-Allow-Origin: https://app.example.com<br/>Access-Control-Allow-Methods: PUT<br/>Access-Control-Allow-Headers: content-type<br/>Access-Control-Max-Age: 600
-    Note over B: Allowed → now send the real request
+    rect rgba(149, 213, 178, 0.18)
+        B->>S: OPTIONS /items/42<br/>Origin: https://app.example.com<br/>Access-Control-Request-Method: PUT<br/>Access-Control-Request-Headers: content-type
+        S->>B: 204 No Content<br/>Access-Control-Allow-Origin: https://app.example.com<br/>Access-Control-Allow-Methods: PUT<br/>Access-Control-Allow-Headers: content-type<br/>Access-Control-Max-Age: 600
+        Note over B: Allowed → now send the real request
+    end
     B->>S: PUT /items/42 (JSON body)
     S->>B: 200 OK<br/>Access-Control-Allow-Origin: https://app.example.com
 ```

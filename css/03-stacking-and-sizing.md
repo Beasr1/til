@@ -179,8 +179,9 @@ big for some widths.
 
 I measured it: a 60-character Menlo line in a padded box (max 720px, 16px page gutters),
 viewport swept from 300px to 1000px in 2px steps. With the three breakpoints above, the line
-**wrapped at 300–382px, 402–470px and 602–642px.** Each band sits just above a breakpoint,
-where the font size has jumped back up but the box hasn't grown enough to hold it. You can
+**wrapped at 300–382px, 402–470px and 602–642px.** The upper two bands sit just above a
+breakpoint, where the font size has jumped back up but the box hasn't grown enough to hold
+it. The first is the narrowest viewports, where even the smallest step is too big. You can
 keep adding breakpoints; you're tuning a staircase against a slope.
 
 ### Container queries and `cqi`

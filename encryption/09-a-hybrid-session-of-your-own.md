@@ -19,7 +19,7 @@ flowchart LR
     PROXY -->|TLS| WAF["WAF"]
     WAF -->|TLS or private line| SRV["Vendor's<br/>backend"]
     SDK -. "envelope: the only end-to-end layer" .-> SRV
-    style PROXY fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style PROXY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The answer is an encrypted **envelope** inside the HTTP bodies, sealed by the SDK and opened only
@@ -67,7 +67,9 @@ sequenceDiagram
     Note over B: K1 = Decaps(S.mlkem, c1)<br/>D1 = X25519(S.x, e.pub)<br/>fresh X25519 pair f<br/>D2 = X25519(f, e.pub)<br/>(K2, c2) = Encaps(k.pub)
     B->>C: f.pub, c2, mode
     Note over C: D1 = X25519(e, S.x_pub)<br/>D2 = X25519(e, f.pub)<br/>K2 = Decaps(k, c2)
-    Note over C,B: key = HKDF(D1 ‖ K1 ‖ D2 ‖ K2 ‖ T, salt = H, info = label ‖ mode)
+    rect rgba(149, 213, 178, 0.18)
+        Note over C,B: key = HKDF(D1 ‖ K1 ‖ D2 ‖ K2 ‖ T, salt = H, info = label ‖ mode)
+    end
 ```
 
 One round trip. Four shared secrets, each with one job:

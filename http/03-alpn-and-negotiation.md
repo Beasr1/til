@@ -1,11 +1,15 @@
 # 3. How the version gets chosen
 
+Assumes [file 02](02-versions-and-framing.md): what HTTP/2 changed and why a client wants it;
+and [file 01](01-foundations.md#tls-in-one-page) for the TLS handshake.
+
 ## The chicken and egg
 
 A client that wants HTTP/2 has a problem. To ask the server "do you speak
 HTTP/2?" it must send a request — in some version of HTTP. Asking in HTTP/1.1
-costs a round trip before any useful work; asking in HTTP/2 fails against a
-server that only speaks HTTP/1.1.
+means sending the first request the old way and waiting for the switch before
+anything else can use the connection; asking in HTTP/2 fails against a server that
+only speaks HTTP/1.1.
 
 Both approaches exist. Only one is used.
 
@@ -19,10 +23,20 @@ an HTTP/1.1 connection. RFC 9113 §3.1 records the outcome:
 > mechanism's Upgrade header field. This usage was never widely deployed and is
 > deprecated by this document.
 
-Two reasons it failed. It costs a round trip — a request and response in the old
-protocol before the new one starts. And intermediaries mangle it: any proxy that
-doesn't understand `Upgrade` passes it through or strips it, and the endpoints
-then disagree about which protocol they're speaking, which is unrecoverable.
+What it costs is concurrency, not a wasted request. The first request goes out
+whole as HTTP/1.1, and nothing else can use the connection until the `101` comes
+back. That request isn't thrown away: RFC 7540 §3.2 assigns it stream 1, and
+"after commencing the HTTP/2 connection, stream 1 is used for the response". If you
+want concurrency from the start, the RFC's own workaround is an `OPTIONS` request
+to perform the upgrade, "at the cost of an additional round trip".
+
+It also has to get past intermediaries. `Upgrade` is meant for the immediate
+connection only: a sender must list it in `Connection` "to inform intermediaries
+not to forward this field" (RFC 9110 §7.8), so each HTTP proxy in the path decides
+for itself whether an upgrade happens, and one that doesn't do it leaves you on
+HTTP/1.1. RFC 9113's own account of why it lost is plainer: it "was never widely
+deployed, with plaintext HTTP/2 users choosing to use the prior-knowledge
+implementation instead" (Appendix B).
 
 ## ALPN: negotiate inside the handshake you're already paying for
 
@@ -34,10 +48,12 @@ Negotiation**, TLS extension type 16.
 sequenceDiagram
     participant C as Client
     participant S as Server
-    C->>S: ClientHello + ALPN: ["h2", "http/1.1"]
-    Note over S: Picks from what it supports
-    S->>C: ServerHello + ALPN: "http/1.1"
-    Note over C,S: Both now know the version.<br/>No extra round trip.
+    rect rgba(149, 213, 178, 0.18)
+        C->>S: ClientHello + ALPN: ["h2", "http/1.1"]
+        Note over S: Picks from what it supports
+        S->>C: ServerHello + ALPN: "http/1.1"
+        Note over C,S: Both now know the version.<br/>No extra round trip.
+    end
     C->>S: GET / (as HTTP/1.1)
 ```
 
@@ -148,7 +164,8 @@ flowchart LR
 
 ## Check yourself
 
-1. Why does ALPN cost no extra round trip when the `Upgrade` header does?
+1. Why does ALPN let the first request use HTTP/2 from the start, when the `Upgrade`
+   header holds the connection to one HTTP/1.1 request until the switch?
 2. A client offers `["h2", "http/1.1"]` and the server supports only HTTP/1.1.
    What does the server send back, and what error does the client see?
 3. Your server's config lists `["http/1.1"]`. A client insists on HTTP/2 and
@@ -158,3 +175,5 @@ flowchart LR
 5. A browser reports HTTP/2 to your site, but your origin server offers only
    `http/1.1` in ALPN and is not misconfigured. Explain, and say where you'd look
    to confirm it.
+
+(Answers in [`11-exercises.md`](11-exercises.md).)

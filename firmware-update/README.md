@@ -26,20 +26,20 @@ is which.
 | Source | Covers |
 |---|---|
 | **USB Device Firmware Upgrade specification, revision 1.1** (USB-IF, 5 Aug 2004) — [PDF](https://www.usb.org/sites/default/files/DFU_1.1.pdf) | The class: four phases, the seven requests, the eleven states, the functional descriptor, status polling, upload and download, the file suffix. Chapters 1–3, 6 |
-| **AN3156, "USB DFU protocol used in the STM32 bootloader"** (STMicroelectronics) — [PDF](https://www.st.com/resource/en/application_note/cd00264379-usb-dfu-protocol-used-in-the-stm32-bootloader-stmicroelectronics.pdf) | The DfuSe command set layered on DFU: Get, Set Address Pointer `0x21`, Erase `0x41`, Read Unprotect `0x92`, Leave; the address formula; what write protection does and does not report. Chapter 4 |
+| **AN3156, "USB DFU protocol used in the STM32 bootloader"** (STMicroelectronics) — [PDF](https://www.st.com/resource/en/application_note/cd00264379-usb-dfu-protocol-used-in-the-stm32-bootloader-stmicroelectronics.pdf) | The DfuSe command set layered on DFU: Get, Set Address Pointer `0x21`, Erase `0x41`, Read Unprotect `0x92`, Leave; the address formula; what write protection does and does not report. [Chapter 4](04-dfuse-and-the-memory-map.md) |
 | **UM0424 §4.3.2** (STMicroelectronics) | The memory-map interface string syntax. See the note below — I worked from `dfu-util`'s parser, which cites this section |
-| **`dfu-util`**, `src/dfuse_mem.c` / `dfuse_mem.h` — [project](https://dfu-util.sourceforge.net/) | The reference open-source host implementation. The memory-map grammar and the readable/erasable/writeable bit values in chapter 4 are read off this code |
+| **`dfu-util`**, `src/dfuse_mem.c` / `dfuse_mem.h` — [project](https://dfu-util.sourceforge.net/) | The reference open-source host implementation. The memory-map grammar and the readable/erasable/writeable bit values in [chapter 4](04-dfuse-and-the-memory-map.md) are read off this code |
 | **USB-IF defined class codes** — [usb.org](https://www.usb.org/defined-class-codes) | `02h` Communications and CDC Control, `0Ah` CDC-Data, `FEh` Application Specific (which is DFU's class). Chapters 2, 7 |
-| **USB CDC and its PSTN subclass** (USB-IF) | The virtual serial port a device commonly uses to receive a vendor reboot command. Chapter 2 |
-| **Microsoft OS Descriptors for USB Devices**, **Microsoft OS 1.0 Descriptors Specification**, **WinUSB Device** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/microsoft-defined-usb-descriptors) | String index `0xEE`, `bMS_VendorCode`, the `WINUSB` compatible ID, the `osvc` cache. Chapter 7 |
-| **Driver Signing Policy** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) | The Windows 10 1607 rule, EV certificates, attestation signing, and the three documented exceptions. Chapter 7 |
-| **INF Version / Manufacturer sections, DriverVer, Standard USB Identifiers, WinUSB Installation** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/inf-version-section) | INF anatomy: `CatalogFile`, `DriverVer`, TargetOSVersion decorations, USB hardware ids, the reference WinUSB INF. Chapter 8 |
-| **Catalog Files and Digital Signatures**, **Driver Store** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/catalog-files) | What a catalog covers, what invalidates it, staging and its integrity checks. Chapter 8 |
-| **Inf2Cat**, **MakeCat**, **SignTool**, **PnPUtil** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/inf2cat) | The tools: switches, which kit ships each, the documented sign and verify command lines. Chapter 8 |
-| **Time Stamping Authenticode Signatures**, **Trusted Publishers Certificate Store** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures) | Why a timestamp outlives the certificate; what Trusted Publishers trusts, and Microsoft's "internal systems only" guidance. Chapter 8 |
+| **USB CDC and its PSTN subclass** (USB-IF) | The virtual serial port a device commonly uses to receive a vendor reboot command. [Chapter 2](02-getting-into-a-programmable-state.md) |
+| **Microsoft OS Descriptors for USB Devices**, **Microsoft OS 1.0 Descriptors Specification**, **WinUSB Device** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/microsoft-defined-usb-descriptors) | String index `0xEE`, `bMS_VendorCode`, the `WINUSB` compatible ID, the `osvc` cache. [Chapter 7](07-the-windows-driver-problem.md) |
+| **Driver Signing Policy** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/kernel-mode-code-signing-policy--windows-vista-and-later-) | The Windows 10 1607 rule, EV certificates, attestation signing, and the three documented exceptions. [Chapter 7](07-the-windows-driver-problem.md) |
+| **INF Version / Manufacturer sections, DriverVer, Standard USB Identifiers, WinUSB Installation** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/inf-version-section) | INF anatomy: `CatalogFile`, `DriverVer`, TargetOSVersion decorations, USB hardware ids, the reference WinUSB INF. [Chapter 8](08-inside-a-driver-package.md) |
+| **Catalog Files and Digital Signatures**, **Driver Store** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/catalog-files) | What a catalog covers, what invalidates it, staging and its integrity checks. [Chapter 8](08-inside-a-driver-package.md) |
+| **Inf2Cat**, **MakeCat**, **SignTool**, **PnPUtil** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/inf2cat) | The tools: switches, which kit ships each, the documented sign and verify command lines. [Chapter 8](08-inside-a-driver-package.md) |
+| **Time Stamping Authenticode Signatures**, **Trusted Publishers Certificate Store** — [Microsoft Learn](https://learn.microsoft.com/en-us/windows/win32/seccrypto/time-stamping-authenticode-signatures) | Why a timestamp outlives the certificate; what Trusted Publishers trusts, and Microsoft's "internal systems only" guidance. [Chapter 8](08-inside-a-driver-package.md) |
 
 DFU 1.1 is free from usb.org. ST's application notes are free from st.com. Microsoft's
-pages are public. The one source I could not obtain directly is **UM0424**, so chapter 4's
+pages are public. The one source I could not obtain directly is **UM0424**, so [chapter 4](04-dfuse-and-the-memory-map.md)'s
 memory-map grammar is stated as `dfu-util` implements it, with its own citation to that
 section noted — treat the syntax as well-evidenced and the section reference as
 second-hand. Likewise, DfuSe is documented here for one silicon vendor's bootloader;
@@ -48,7 +48,7 @@ whether a particular part behaves identically is a question for its own referenc
 ## Reading order
 
 Read 1–3 in order. They build. Chapters 4–7 can be taken in any order after that, though
-5 reads better after 4. Chapter 8 assumes 7: it takes apart the driver package that chapter 7
+5 reads better after 4. [Chapter 8](08-inside-a-driver-package.md) assumes 7: it takes apart the driver package that [chapter 7](07-the-windows-driver-problem.md)
 decides you need.
 
 | # | File | After this you can… |

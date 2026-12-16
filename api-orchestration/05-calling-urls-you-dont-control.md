@@ -201,7 +201,8 @@ matters, and it has a definite answer.
 registries, whose "Globally Reachable" column (renamed from "Global" by
 [RFC 8190](https://www.rfc-editor.org/rfc/rfc8190.txt)) records exactly this: whether a
 datagram to that block "is forwardable beyond a specified administrative domain." Refuse
-everything the registries mark not globally reachable, plus multicast. Verified against the
+everything the registries mark not globally reachable, plus multicast and the NAT64
+well-known prefix. Verified against the
 [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml)
 and [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/iana-ipv6-special-registry.xhtml)
 registries (both last updated 2025-10-09):
@@ -222,7 +223,8 @@ registries (both last updated 2025-10-09):
 | `fc00::/7` | Unique-Local ([RFC 4193](https://datatracker.ietf.org/doc/html/rfc4193)) | IPv6 private |
 | `fe80::/10` | Link-Local Unicast | IPv6 link-local |
 | `ff00::/8` | Multicast | |
-| `64:ff9b::/96` | IPv4/IPv6 translation (NAT64) | can carry a mapped RFC 1918 address |
+| `64:ff9b::/96` | IPv4/IPv6 translation, well-known prefix ([RFC 6052](https://www.rfc-editor.org/rfc/rfc6052)) | marked globally reachable, but refuse it anyway: RFC 6052 §3.1 forbids mapping RFC 1918 addresses into it, and you can't rely on every translator enforcing that |
+| `64:ff9b:1::/48` | Local-use IPv4/IPv6 translation ([RFC 8215](https://www.rfc-editor.org/rfc/rfc8215)) | not globally reachable; RFC 8215 §4 lifts the RFC 1918 restriction, so it can carry a mapped private address |
 
 For IPv6 there's a cleaner way to think about it than a block-list. IANA assigns globally
 routable IPv6 only from **`2000::/3`** (the "Global Unicast" row of the
@@ -269,7 +271,7 @@ import (
 )
 
 // IANA assigns global unicast IPv6 only from 2000::/3, so everything outside
-// it is refused: ::1, ::, 64:ff9b::/96, fc00::/7, fe80::/10, ff00::/8 and more.
+// it is refused: ::1, ::, 64:ff9b::/96, 64:ff9b:1::/48, fc00::/7, fe80::/10, ff00::/8 and more.
 var globalUnicast6 = netip.MustParsePrefix("2000::/3")
 
 // Every block in the IANA special-purpose registries (updated 2025-10-09),
@@ -551,7 +553,7 @@ static bool v6_public(const uint8_t* b) {
     if (std::memcmp(b, mapped, 12) == 0)
         return v4_public((uint32_t(b[12]) << 24) | (b[13] << 16) | (b[14] << 8) | b[15]);
     // Only 2000::/3 is globally routable; everything else (::1, ::, fc00::/7,
-    // fe80::/10, ff00::/8, 64:ff9b::/96 ...) is refused here.
+    // fe80::/10, ff00::/8, 64:ff9b::/96, 64:ff9b:1::/48 ...) is refused here.
     if ((b[0] & 0xE0) != 0x20) return false;
     if (b[0] == 0x20 && b[1] == 0x01 && (b[2] & 0xFE) == 0x00) return false; // 2001::/23
     if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x0d && b[3] == 0xb8) return false; // 2001:db8::/32
@@ -625,7 +627,7 @@ blockList.addAddress('::1', 'ipv6')
 blockList.addAddress('::', 'ipv6')
 for (const [addr, n] of [
   ['fc00::', 7], ['fe80::', 10], ['ff00::', 8], ['2001:db8::', 32],
-  ['2002::', 16], ['64:ff9b::', 96],
+  ['2002::', 16], ['64:ff9b::', 96], ['64:ff9b:1::', 48],
 ]) blockList.addSubnet(addr, n, 'ipv6')
 
 // Connect the raw socket first, with the block list, then upgrade to TLS.

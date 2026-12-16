@@ -184,7 +184,7 @@ flowchart TD
   main --> log["log"]
   log --> fmt["format helpers"]
   parse --> fmt
-  style pow fill:#f5c542,stroke:#333,stroke-width:2px
+  style pow fill:#3a2410,stroke:#ffb703,color:#ffd6a5,stroke-width:2px
 ```
 
 `pow` dominates `soft` and `fluffy`, so its retained size includes both. Neither `log` nor

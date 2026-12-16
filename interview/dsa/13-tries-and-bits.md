@@ -249,7 +249,7 @@ Note the NOT column: Go spells bitwise NOT as unary `^`, Rust as `!`, and C++ an
 |---|---|---|
 | `x & (x − 1)` | clears the lowest set bit | subtracting 1 flips the lowest 1 and every 0 below it |
 | `x & −x` | isolates the lowest set bit | two's complement: `−x` = `~x + 1` |
-| `x & (x − 1) == 0` (for x > 0) | x is a power of two | a power of two has exactly one set bit |
+| `(x & (x − 1)) == 0` (for x > 0) | x is a power of two | a power of two has exactly one set bit |
 | `a ^ a = 0`, `a ^ 0 = a` | XOR cancels pairs | each bit flips twice and returns |
 | `x >> 1`, `x << 1` | divide / multiply by 2 | for non-negative integers |
 

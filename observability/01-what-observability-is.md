@@ -110,7 +110,7 @@ flowchart LR
     B --> C["Exporter<br/>OTLP over gRPC or HTTP"]
     C --> D["Collector<br/>receive, process, export"]
     D --> E["Backend<br/>storage + UI"]
-    style C fill:#f9d77e,stroke:#333
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 | Part | Job | What goes wrong |

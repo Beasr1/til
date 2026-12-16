@@ -146,7 +146,7 @@ Reference, not reading. The number in parentheses is the chapter where the term 
 | **Keystore** | Android's key store; hardware-backed keys live in and never leave the TEE/StrongBox (10) |
 | **KeyMint / Keymaster** | The TEE component guarding Keystore keys. Renamed Keymaster → KeyMint in Android 12 (10) |
 | **Key Attestation** | The TEE issues a certificate chain vouching for a key *and* the device state (boot/lock/patch). Since Android 7.0 (10) |
-| **Attestation extension** | The field in the leaf certificate carrying the attested properties. OID `1.3.6.1.4.1.11129.2.1.17`; **only the first occurrence in a chain may be trusted** (10, 11) |
+| **Attestation extension** | The field, normally in the leaf certificate, carrying the attested properties. OID `1.3.6.1.4.1.11129.2.1.17`; **only the first occurrence counting from the root may be trusted** (10, 11) |
 | **ATTESTATION_CHALLENGE** | The verifier's fresh nonce, bound into the attestation to stop replay (10) |
 | **Remote Key Provisioning** (RKP) | Attestation signing keys fetched from Google at runtime instead of factory batches; per-app, rotated, valid ~2 months. Mandated in Android 13; the only mechanism on devices launching with Android 16 (10, 11) |
 | **Play Integrity API** | Google's managed verdict service; the token is verified **server-side** (10) |
@@ -171,7 +171,7 @@ Reference, not reading. The number in parentheses is the chapter where the term 
 | **`attestationApplicationId`** [709] | Package names + versions, and SHA-256 digests of the app's **signing certificates**. Software-enforced. The field that binds an attestation to the app that asked (11) |
 | **`signature_digests`** | The SHA-256 digests inside the above. For a Play-distributed app, of the **app signing** certificate — not the upload certificate (11) |
 | **`RootOfTrust`** [704] | Hardware-enforced: `verifiedBootKey`, `deviceLocked`, `verifiedBootState`, `verifiedBootHash` (11) |
-| **`verifiedBootState`** | `Verified` / `SelfSigned` / `Unverified` / `Failed` — file 05's GREEN / YELLOW / ORANGE / RED, named (5, 11) |
+| **`verifiedBootState`** | `Verified` / `SelfSigned` / `Unverified` / `Failed` — [file 05](05-the-boot-chain-and-verified-boot.md)'s GREEN / YELLOW / ORANGE / RED, named (5, 11) |
 | **`origin`** [702] | Where the key came from. Must be `GENERATED` — an **imported** key proves nothing about where it has been (11) |
 | **`attestationVersion`** | Which schema you're reading. 1–4 = Keymaster 2.0–4.1; 100–500 = KeyMint 1.0–5.0 (11) |
 | **Attestation root** | Google's anchor, published at `android.googleapis.com/attestation/root`. Currently **two**: the RSA `f92009e853b6b045` root and the ECDSA `Key Attestation CA1` (11) |

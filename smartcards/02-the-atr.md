@@ -124,11 +124,14 @@ A real one, decoded:
 
 In a real ATR those two bytes would be `TD1` and `TD2`: `0x80` meaning "another interface
 byte follows, protocol T=0 coding" and `0x01` meaning "no more, T=1". Here they are better
-read as a **literal PC/SC convention** for "contactless, ISO 14443-4" — nothing was
+read as a **fixed PC/SC template, written in ISO syntax**, for "contactless, ISO 14443-4"
+([PC/SC Part 3](https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf) §3.1.3.2.3.1) — nothing was
 negotiated, because there was no power-up to negotiate during.
 
-**That `3B 8x 80 01` opening is the giveaway**, and a contact card cannot produce it. In
-those positions a contact card carries its own interface bytes — `TA1`, `TB1`, `TC1`,
+**That `3B 8x 80 01` opening is the giveaway**, though not a proof: it's a legal ISO 7816-3
+ATR, PC/SC uses the same template for contact memory cards, and a contact chip that needs no
+`TA1`–`TC1` could send it. In those positions a contact microprocessor card normally carries
+its own interface bytes — `TA1`, `TB1`, `TC1`,
 describing the clock division and voltage it actually negotiated. Compare a contact card
 from the same product family:
 
@@ -144,9 +147,9 @@ rather than the card.
 
 This shape is worth knowing because it is often the **only** reliable way to tell which
 interface you are on. Chapter 1 noted that the reader's UID pseudo-APDU is a reader
-feature: a reader that doesn't implement it answers "class not supported", which looks
-exactly like a contact card and is nothing of the sort. The ATR shape settles it when the
-probe cannot.
+feature: a reader that doesn't implement it hands it to the card, which answers `6E 00`,
+"class not supported" — the same answer a contact card gets, so it tells you nothing about
+the interface. The ATR shape is usually the best evidence when the probe can't settle it.
 
 ## What the ATR does not tell you
 
@@ -220,7 +223,7 @@ Apply the same rules to all five and the pattern is clear:
 | 2 | `6A` | `TB1=00`, `TC1=00` | 10 | T=0 | none |
 | 3 | `7A` | `TA1=95`, `TB1=00`, `TC1=00` | 10 | T=0 | none |
 | 4 | `7A` | `TA1=95`, `TB1=00`, `TC1=00` | 10 | T=0 | none |
-| 5 | `8A` | `TD1=80`, `TD2=01` | 10 | T=0, then **T=1** | `A5` |
+| 5 | `8A` | `TD1=80`, `TD2=01` | 10 | none negotiated: the **PC/SC contactless template** | `A5` |
 
 Three things vary, and none of them is *what the card can do for you*:
 
@@ -231,13 +234,19 @@ Three things vary, and none of them is *what the card can do for you*:
   category indicator marking what follows as compact-TLV data objects — and all ten are
   identical bar one: the fifth byte is `30` in ATRs 1 and 3, `31` in ATRs 2, 4 and 5. An
   issuer's own versioning field, sitting inside bytes the standard leaves proprietary.
-- **Protocol support, and therefore the checksum.** Only ATR 5 has a `TD1`, indicating T=0
-  and then T=1. Because T=1 is offered, a `TCK` becomes mandatory — the trailing `A5`,
-  which is the XOR of every byte from `T0` to the last historical byte. It checks out.
+- **The interface.** ATR 5 is the template from
+  [§The synthesised contactless ATR](#the-synthesised-contactless-atr): `3B 8A 80 01`, the
+  same ten historical bytes as ATR 4, and a `TCK`. It is almost certainly the card read
+  through a contactless reader, not a contact configuration offering T=0 then T=1. Read
+  literally its `TD1` and `TD2` indicate T=0 and then T=1, which is why a `TCK` is mandatory
+  — the trailing `A5`, the XOR of every byte from `T0` to the last historical byte. It checks
+  out. (I couldn't confirm from a primary source that this card is dual-interface; the
+  template match and the identical historical bytes are the evidence.)
 
 > **Teacher's aside.** `NUMBER = 5` is the whole lesson in one line. Someone had to count.
 > The ATR is a description of an electrical and protocol configuration, so it changes when
-> the silicon, the mask, the speed parameters or the personalisation profile changes — none
+> the silicon, the mask, the speed parameters, the personalisation profile or the interface
+> it's read through changes — none
 > of which need alter a single command the card answers. A table keyed on the exact ATR
 > string therefore needs a row per *configuration*, not per card model, and it acquires new
 > rows without anybody telling you. That is the failure mode: the sixth configuration ships,
@@ -263,6 +272,6 @@ treat the rest as noise — or better, take the advice above and ask the card.
 6. A single card programme needs five ATRs listed in its terminal software. Nothing about
    what the card *does* differs between them. Name three things that can differ, and say
    which of them a `TCK` byte tells you about.
-7. You are handed `3B8A80018065A20131013D72D641A5`. Work out the protocols on offer, then
-   verify the checksum by hand. What would have been wrong with this ATR if the final byte
+7. You are handed `3B8A80018065A20131013D72D641A5`. Decode it, say which interface it most
+   likely came through, then verify the checksum by hand. What would have been wrong with this ATR if the final byte
    were absent?

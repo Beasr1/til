@@ -78,7 +78,8 @@ sample implementation in C. Its stated rationale is entirely about accidents: 24
 evenly into base64, and "the nonzero initialization can detect more errors than a zero
 initialization."
 
-Here's the thing a checksum can't do. Running RFC 9580's sample code locally:
+Here's the thing a checksum can't do. Running that sample code locally ([RFC 9580 §6.1.1](https://www.rfc-editor.org/rfc/rfc9580#section-6.1.1)
+carries a functionally identical version):
 
 ```
 F79720  pay alice 10

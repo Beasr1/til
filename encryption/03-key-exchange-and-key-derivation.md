@@ -46,9 +46,11 @@ sequenceDiagram
     M->>S: M1 (the attacker's own key)
     S->>M: B
     M->>C: M2 (the attacker's own key)
-    Note over C,M: secret 1 = a·M2  — attacker knows it
-    Note over M,S: secret 2 = m·B   — attacker knows it
-    Note over M: decrypts with one, re-encrypts with the other
+    rect rgba(255, 143, 163, 0.18)
+        Note over C,M: secret 1 = a·M2  — attacker knows it
+        Note over M,S: secret 2 = m·B   — attacker knows it
+        Note over M: decrypts with one, re-encrypts with the other
+    end
 ```
 
 Each side completes a perfectly valid key exchange, with the attacker. Everything is relayed,

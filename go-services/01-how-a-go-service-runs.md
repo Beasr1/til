@@ -124,8 +124,6 @@ flowchart TD
     T --> DB["db.QueryContext(ctx, …)"]
     T --> H["http.NewRequestWithContext(ctx, …)"]
     B["context.Background()<br/>never cancelled"] -.-> X["a helper's own WithTimeout(Background, 30s)"]
-    style B fill:#ffe0e0,stroke:#c62828
-    style X fill:#ffe0e0,stroke:#c62828
     style B fill:#6a1b1b,stroke:#ff8fa3,color:#fff
     style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
     style R fill:#1b4332,stroke:#95d5b2,color:#fff
@@ -157,7 +155,7 @@ already met several in this course:
 | `http.Server{}.ReadHeaderTimeout` (with `ReadTimeout` also zero) | No timeout on reading headers |
 | `http.Transport{}.IdleConnTimeout` | Idle connections are never closed |
 | `http.Client{}.Timeout` | No overall timeout |
-| A Kafka client's acks setting, in at least one Go library | Don't wait for the broker |
+| segmentio/kafka-go's `Writer{}.RequiredAcks` ([writer.go](https://github.com/segmentio/kafka-go/blob/2e0b3968aa51b16beb4e221876499a6ff816cd91/writer.go#L143-L151)) | `RequireNone`: fire-and-forget, don't wait for the broker |
 
 So `&Thing{}` and the library's documented default are often different things. The library's
 `Default…` variable or constructor encodes the sensible values. A struct literal encodes none

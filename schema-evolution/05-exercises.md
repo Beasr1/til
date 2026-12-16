@@ -60,7 +60,7 @@ It reverses the burden of proof. A list of prohibitions invites the argument "th
 isn't on the forbidden list, so it's fine", and that argument is made in good faith
 about changes nobody thought to forbid. A closed list plus "any change not listed
 above should be assumed NOT to be safe" means a reviewer's question is always the
-same: *which of the four permitted changes is this?* If the answer requires
+same: *which of the nine permitted changes is this?* If the answer requires
 explanation, the change is unsafe until someone demonstrates otherwise.
 
 This is a general technique for rules that protect against an unbounded space of

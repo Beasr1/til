@@ -431,7 +431,7 @@ flowchart LR
     Q -->|"recv().await"| TK["tokio task<br/>(network, encode)"]
     TK -->|"ring buffer / channel"| Q2[("queue")]
     Q2 -->|"try_pop<br/>never waits"| RT
-    style RT fill:#6a040f,stroke:#ffba08,color:#fff
+    style RT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 > ⚠️ **"Never waits" isn't the whole requirement for a real-time thread.** Ross Bencina's

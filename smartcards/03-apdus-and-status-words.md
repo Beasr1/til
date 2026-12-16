@@ -46,7 +46,7 @@ A case-4 command, then: it sends two bytes and expects data back.
 
 There is no way to ask for zero bytes, so `0x00` is defined as the maximum for a short
 APDU — 256. Extended-length APDUs exist for longer transfers, but not every card or reader
-supports them, and T=0 (chapter 4) does not.
+supports them, and T=0 carries them only indirectly (chapter 4).
 
 ## `CLA` is not decoration
 
@@ -79,14 +79,19 @@ Everything else is the card telling you something about its state.
 
 ## Status words, and what they actually mean
 
-The standard defines a structured space: `6X` for warnings and errors, `9X` for success,
-with `61`, `62`, `63`, `9000` carrying information rather than failure.
+The standard defines a structured space: `90 00` and `61 XX` for normal processing, `62` and
+`63` for warnings, `64` to `6F` for errors. Of the `9X` range, ISO 7816-4 defines only `90 00`;
+the rest is left to applications, which use it for failures as well as successes
+([ISO/IEC 7816-4:1995 preview](https://cdn.standards.iteh.ai/samples/14738/0656571ae92e49fa87c62289f631cb79/ISO-IEC-7816-4-1995.pdf):
+"this part does not define … '9XXX', if 'XXX' ≠ '000'"). The UICC specification, for one, defines
+`98 62` as "Authentication error". I've read the 1995 text; later editions may word it
+differently.
 
 | SW1 SW2 | Standard meaning | What it usually means in practice |
 |---|---|---|
 | `90 00` | Success | — |
 | `61 XX` | `XX` bytes available | Not an error — chapter 4 |
-| `6C XX` | Wrong `Le`, use `XX` | Not an error — chapter 4 |
+| `6C XX` | Wrong `Le`, use `XX` | A checking error your code recovers from: re-send with `Le = XX` — chapter 4 |
 | `62 82` | End of file before `Le` bytes read | **Warning.** The data returned is valid |
 | `63 CX` | Verification failed, `X` retries remain | **This one costs you a try** |
 | `69 82` | Security status not satisfied | "Authenticate first" — the command exists |

@@ -156,7 +156,7 @@ flowchart LR
     A1 -->|"5. on miss"| DB[("database<br/>leader + replicas")]
     A1 -->|"6. slow work,<br/>later"| Q["queue / log"]
     Q --> W["workers:<br/>email, search index,<br/>analytics"]
-    style LB fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style LB fill:#264653,stroke:#8ecae6,color:#fff
     style C fill:#1b4332,stroke:#95d5b2,color:#fff
     style Q fill:#4a2545,stroke:#e0aaff,color:#fff
 ```
@@ -186,7 +186,7 @@ flowchart TD
     DM --> HLD["<b>5. High-level design</b><br/>the boxes, one request traced<br/>~10 min"]
     HLD --> DD["<b>6. Deep dives</b><br/>the 1–2 hard parts<br/>~10–15 min"]
     DD --> T["<b>7. Trade-offs and wrap-up</b><br/>bottlenecks, failure, what you'd change<br/>~5 min"]
-    style R fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The timings are my suggestion for a 45–60 minute round, not a standard. The red box is the

@@ -224,7 +224,7 @@ pointers to it, and the relocations for the pointers.
 ```
 
 There are compact encodings for relocations (RELR and Android's APS2), covered in
-[file 04 §4.9](04-compiler-and-linker-settings.md#48-packed-relocations). They shrink
+[file 04 §4.8](04-compiler-and-linker-settings.md#48-packed-relocations). They shrink
 the 24-byte entries to a bitmap or a delta-encoded stream.
 
 ## 2.8 Mach-O, briefly
@@ -246,7 +246,7 @@ and listed with `size -m`:
 
 The one Mach-O detail that trips people up: the symbol table and the **export trie** (the
 list of exported names) live in `__LINKEDIT`, and an iOS framework that accidentally exports
-every global carries a lot of it. [File 04 §4.8](04-compiler-and-linker-settings.md#47-dead-code-elimination-needs-roots)
+every global carries a lot of it. [File 04 §4.7](04-compiler-and-linker-settings.md#47-dead-code-elimination-needs-roots)
 has the numbers.
 
 ## 2.9 WebAssembly, briefly

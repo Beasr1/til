@@ -298,7 +298,8 @@ flowchart TD
 
 ## The rules, and why each one exists
 
-Cap'n Proto states its safe changes as a closed list and then closes the door:
+Cap'n Proto states its safe changes as a closed list (nine of them: eight that keep the
+canonical encoding, one that may change it) and then closes the door. Two of the nine:
 
 > New fields, enumerants, and methods may be added to structs, enums, and
 > interfaces, respectively, as long as each new member's number is larger than all
@@ -307,13 +308,17 @@ Cap'n Proto states its safe changes as a closed list and then closes the door:
 > Members can be re-arranged in the source code, so long as their numbers stay the
 > same.
 
+Then, after the list:
+
+> Any change not listed above should be assumed NOT to be safe. In particular:
+
+followed by six prohibitions, of which the first two are:
+
 > You cannot change a field, method, or enumerant's number.
 
 > You cannot change a field or method parameter's type or default value.
 
-> Any change not listed above should be assumed NOT to be safe.
-
-That last line is the most useful sentence in this chapter. The default is unsafe,
+The "any change not listed above" line is the most useful sentence in this chapter. The default is unsafe,
 and the burden of proof is on the change.
 
 | Change | Safe? | Why |
@@ -468,7 +473,7 @@ technically compatible change.
 3. The Protocol Buffers docs call a parse error the "best case scenario" when a
    field number is reused. What is the worse case, and why is it worse despite
    nothing appearing to go wrong?
-4. Cap'n Proto lists four safe changes and then says any change not listed should
+4. Cap'n Proto lists nine safe changes and then says any change not listed should
    be assumed not safe. What does phrasing it as a closed list rather than a list
    of prohibitions buy you, in terms of how reviews go?
 5. You need to change `timeoutMs` to hold seconds instead of milliseconds. Every

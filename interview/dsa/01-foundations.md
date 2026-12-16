@@ -206,10 +206,10 @@ conventions cause confusion:
   space" means auxiliary. Most interview answers mean auxiliary. Say so if it's unclear.
 - **The call stack counts.** A recursive DFS on a tree of height h uses O(h) stack frames
   even though you never allocated anything explicitly. On a degenerate tree that's a
-  straight line, h = n.
+  straight line, h = n − 1 and all n frames are alive at once.
 
 ```
-balanced: depth O(log n)              degenerate, a straight line: depth n
+balanced: depth O(log n)              degenerate, a straight line: n frames
 
           ●                             ●           frame 1
         /   \                            \

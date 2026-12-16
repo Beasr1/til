@@ -22,8 +22,10 @@ knows about your progress.
 
 ## Where you commit decides the guarantee
 
-From the Kafka design documentation
-([delivery semantics](https://docs.confluent.io/kafka/design/delivery-semantics.html)):
+From Confluent's version of the Kafka design documentation
+([delivery semantics](https://docs.confluent.io/kafka/design/delivery-semantics.html); Apache's
+[own design page](https://kafka.apache.org/documentation/#semantics) covers the same ground in
+different words):
 
 > **At-most-once:** a consumer reads a set of messages, saves its position in the log, and
 > then processes the messages.
@@ -37,9 +39,11 @@ sequenceDiagram
     participant K as Kafka
     participant D as Database
     C->>K: fetch offset 41
-    Note over C: at-most-once: commit 42 here
-    C->>D: process 41
-    Note over C: at-least-once: commit 42 here
+    rect rgba(255, 143, 163, 0.18)
+        Note over C: at-most-once: commit 42 here
+        C->>D: process 41
+        Note over C: at-least-once: commit 42 here
+    end
     C->>K: commit 42
 ```
 
@@ -49,7 +53,7 @@ database write) and the commit (a Kafka write) are two systems with no shared
 transaction.
 
 So at-least-once is the normal choice, and its cost is that **every handler must be safe
-to run twice**. The design documentation's suggestion: "you can assign messages a primary
+to run twice**. Confluent's design documentation suggests: "you can assign messages a primary
 key, so that updates are idempotent, meaning that if the message is received twice, it
 just overwrites the existing record". In practice that means a unique constraint on an
 event id, or an update that's naturally idempotent ("set resolved = true where …").

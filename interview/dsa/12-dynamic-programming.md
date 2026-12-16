@@ -445,9 +445,9 @@ this item has set it: the 2 used once     this item set it: 4 = 2 + 2 from one 2
 ```
 
 **Complexity:** O(n × target) time, O(target) space. This is **pseudo-polynomial**: polynomial in
-the *value* of target, not in the size of the input. With values up to 10^9 it's useless, which is
-why subset sum is NP-complete in general and still fast for LeetCode's limits (n ≤ 200, values
-≤ 100 for problem 416).
+the *value* of target, not in the size of the input. With values up to 10^9 it's useless. That is
+how subset sum can be NP-complete in general and still fast under LeetCode's limits (n ≤ 200,
+values ≤ 100 for problem 416): the table is small only because the values are.
 
 ## 12.8 When the DP itself can be beaten
 

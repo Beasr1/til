@@ -54,7 +54,7 @@ flowchart LR
     B --> C["3. Migrate readers<br/>prefer new, fall back to old"]
     C --> D["4. Stop writing old<br/>once no reader needs it"]
     D --> E["5. Contract<br/>remove, keep the name retired"]
-    style C fill:#f9d77e,stroke:#b8860b,color:#000
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 | Phase | Writers | Readers | If you roll back |

@@ -26,7 +26,7 @@ Reference, not reading. Chapter references point at where the term is motivated.
 | **TD1** | Advertises a transmission protocol. **Absent means T=0** (2) |
 | **Historical bytes** | Up to fifteen issuer-defined bytes at the end of the ATR (2) |
 | **TCK** | ATR checksum, present when a protocol other than T=0 is indicated (2) |
-| **T=0** | Byte-oriented protocol. Cannot return data and status together; uses `61 XX` and `6C XX` (4) |
+| **T=0** | Byte-oriented protocol. One length byte per command, so data moves one way per exchange and a command that sends and receives data is split; uses `61 XX` and `6C XX` (4) |
 | **T=1** | Block-oriented protocol. Returns data and status in one response (4) |
 | **GET RESPONSE** | `00 C0 00 00 XX` — fetches the data a T=0 card said was waiting (4) |
 | **PC/SC** | The host-side reader API implemented by every OS (1) |

@@ -5,7 +5,7 @@
 You write an app in Kotlin. Something ends up on the device and runs. Between those two
 points sit four or five transformations, and if you don't know what they produce, two later
 facts will seem like magic: *why an attacker can read your code back out of a shipped app*
-(file 07), and *why editing one file inside the app breaks its signature* (file 03). This
+([file 07](07-static-attack-repackaging.md)), and *why editing one file inside the app breaks its signature* ([file 03](03-signing-is-identity.md)). This
 chapter is the pipeline, end to end, with an eye on what each stage leaves recoverable.
 
 ## 2.1 Source to bytecode
@@ -20,7 +20,7 @@ to be compact and to run on Android's runtime rather than a desktop JVM
 ([developer.android.com/tools/d8](https://developer.android.com/tools/d8)). All of your
 compiled code lands in one or more files named `classes.dex`, `classes2.dex`, and so on.
 
-r8 does one more job worth naming now because file 09 leans on it: **shrinking and
+r8 does one more job worth naming now because [file 09](09-defences-and-the-arms-race.md) leans on it: **shrinking and
 obfuscation**. It strips unused code and can rename classes, methods and fields to
 meaningless short names (`a`, `b`, `c`). That renaming is the main thing standing between an
 attacker and your original identifiers — and it is cosmetic, not cryptographic.
@@ -35,7 +35,7 @@ attacker and your original identifiers — and it is cosmetic, not cryptographic
 > **Teacher's aside.** DEX is *bytecode*, not machine code, and it is high-level bytecode:
 > it still carries class names, method names, field names and type signatures, because the
 > runtime needs them to link things up. That is exactly why a shipped app decompiles back to
-> something close to the original source (file 07). Compiling to DEX is not a one-way
+> something close to the original source ([file 07](07-static-attack-repackaging.md)). Compiling to DEX is not a one-way
 > function the way hashing is — it's more like a reversible re-encoding. Obfuscation makes
 > the result ugly; it does not make it secret.
 
@@ -55,7 +55,7 @@ Inside:
 | `res/` | Resources: layouts, drawables, icons |
 | `assets/` | Raw files the app bundles and reads at runtime |
 | `lib/<abi>/*.so` | **Native** libraries — actual compiled machine code, per CPU architecture (`arm64-v8a`, `x86_64`, …) |
-| `META-INF/` | The signature files (file 03). For the old v1 scheme, this is where signatures live |
+| `META-INF/` | The signature files ([file 03](03-signing-is-identity.md)). For the old v1 scheme, this is where signatures live |
 
 Two of those entries matter disproportionately for security:
 
@@ -64,11 +64,11 @@ Two of those entries matter disproportionately for security:
 - **`lib/*.so`** is native code — C, C++, Rust compiled to machine instructions. It does
   *not* decompile back to clean source; reversing it means reading disassembly. That makes
   native code a meaningfully higher bar for an attacker, which is why security-sensitive
-  checks are often pushed down into it (file 09).
+  checks are often pushed down into it ([file 09](09-defences-and-the-arms-race.md)).
 
 > ⚠️ The APK being a plain ZIP is not a quaint detail — it is the start of the static attack.
 > Anyone can unzip it, swap a file, and zip it back up. The *only* thing that notices is the
-> signature (file 03). Without signing, "edit the app" would be as easy as editing any ZIP.
+> signature ([file 03](03-signing-is-identity.md)). Without signing, "edit the app" would be as easy as editing any ZIP.
 
 ## 2.3 How the device runs DEX: Dalvik, then ART
 
@@ -139,17 +139,17 @@ flowchart LR
 Trace the security consequence of each stage:
 
 - Your logic ships as **DEX**, which reverses to readable code — so an attacker can *find*
-  your checks (file 07).
+  your checks ([file 07](07-static-attack-repackaging.md)).
 - The APK is a **ZIP** — so they can *change* those checks by swapping `classes.dex`.
 - ART loads DEX by class and method name — so an in-memory attacker can *intercept* a method
-  by name without touching the file at all (file 08). The same names that let ART link your
+  by name without touching the file at all ([file 08](08-dynamic-attack-instrumentation.md)). The same names that let ART link your
   code let Frida and LSPosed hook it.
 - Native `.so` code is machine code — a higher wall, but still just code on a device the
   attacker owns.
 
 Everything downstream is a consequence of *what form your code takes by the time it's on the
 device*. It takes the most reversible form there is, and that is the environment every
-defence in file 09 has to operate in.
+defence in [file 09](09-defences-and-the-arms-race.md) has to operate in.
 
 ```mermaid
 flowchart LR

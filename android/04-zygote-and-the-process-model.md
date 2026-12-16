@@ -22,7 +22,7 @@ work. Then it does nothing: it sits on a UNIX domain socket and waits
 When you launch an app, the system doesn't start a process from zero. It asks Zygote to
 **fork** — to clone itself. The child is an exact copy of the warm, framework-loaded parent,
 produced in a moment. The child then **specialises**: it sets itself to the app's UID
-(file 01), drops the privileges it doesn't need, loads the app's APK, and calls into the
+([file 01](01-the-android-platform.md)), drops the privileges it doesn't need, loads the app's APK, and calls into the
 app's entry point.
 
 ```
@@ -91,17 +91,17 @@ flowchart LR
 
 ## 4.3 The gift to code injection
 
-Put the chokepoint together with file 02's fact that ART links code by name, and the attack
-surface for *dynamic* attacks (file 08) is laid out in advance:
+Put the chokepoint together with [file 02](02-from-source-to-running-app.md)'s fact that ART links code by name, and the attack
+surface for *dynamic* attacks ([file 08](08-dynamic-attack-instrumentation.md)) is laid out in advance:
 
 - **Inject once, affect everything.** Code that runs in Zygote — or in the fork-and-specialise
   path each child runs — runs inside *every* app process. A hook installed there is
   automatically system-wide and persistent across launches. This is precisely how the Xposed
-  family and LSPosed get their reach (file 08), and how Magisk's **Zygisk** runs module code
-  inside app processes (file 06): both operate at the Zygote boundary.
+  family and LSPosed get their reach ([file 08](08-dynamic-attack-instrumentation.md)), and how Magisk's **Zygisk** runs module code
+  inside app processes ([file 06](06-root.md)): both operate at the Zygote boundary.
 - **Per-process injection is the fallback.** You don't have to work at Zygote. You can also
   attach to one already-running app process and rewrite it in place — which is Frida's usual
-  mode (file 08). That affects only the process you attached to, which is why it's
+  mode ([file 08](08-dynamic-attack-instrumentation.md)). That affects only the process you attached to, which is why it's
   per-target rather than global.
 
 The difference between those two is exactly the difference between a persistent framework
@@ -131,10 +131,10 @@ executable that is Zygote, or the boot ramdisk that launches it. All of that liv
 read-only, Verified-Boot-protected system world (files 01, 05). An ordinary app, sealed in
 its UID, cannot touch any of it.
 
-So Zygote-based hooking frameworks require **root** (file 06), and root requires a boot chain
-that will run modified system code (file 05). The chokepoint is powerful *and* gated — which
+So Zygote-based hooking frameworks require **root** ([file 06](06-root.md)), and root requires a boot chain
+that will run modified system code ([file 05](05-the-boot-chain-and-verified-boot.md)). The chokepoint is powerful *and* gated — which
 is why the rest of the course spends so long on how that gate is opened (root) and how a
-server can tell whether it has been (attestation, file 10).
+server can tell whether it has been (attestation, [file 10](10-hardware-backed-attestation.md)).
 
 > ⚠️ Don't conclude "apps can hook each other". By default they can't — the UID boundary and
 > the read-only system partition both stand in the way. Zygote injection is a capability of

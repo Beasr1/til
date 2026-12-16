@@ -72,16 +72,20 @@ Readers implement a handful of *pseudo-APDUs* — commands that look like card c
 are intercepted and answered by the reader. The common one asks a contactless reader for
 the card's anti-collision identifier.
 
-Because these are the reader's own feature, a reader that doesn't implement one answers
-"class not supported". That failure says nothing whatsoever about the card. It is a very
+Because these are the reader's own feature, a reader that doesn't implement one doesn't
+recognise it either: it passes the bytes to the card, and the card, which has no class `FF`,
+answers `6E 00`, "class not supported". (A reader that implements the command but can't serve
+it answers `6A 81`, "function not supported";
+[PC/SC Part 3](https://pcscworkgroup.com/Download/Specifications/pcsc3_v2.01.09.pdf)
+§3.2.2.1.) That failure says nothing whatsoever about the card. It is a very
 easy mistake to read such a response as a property of the card in front of you.
 
 ```mermaid
 flowchart LR
     APP["your code<br/>Transmit"] --> RD{"the reader:<br/>one of its<br/>pseudo-APDUs?"}
-    RD -->|no| CARD["passed to the card,<br/>which answers"]
+    RD -->|"no, or it doesn't<br/>implement this one"| CARD["passed to the card,<br/>which answers"]
     RD -->|"yes, and implemented"| OWN["the reader answers itself<br/><i>e.g. the anti-collision identifier</i>"]
-    RD -->|"yes, but this reader<br/>doesn't implement it"| CNS["<b>class not supported</b>"]
+    CARD -->|"class FF"| CNS["<b>6E 00</b><br/>class not supported"]
     CNS -.-> TRAP["a fact about the <b>reader</b>,<br/>nothing about the card"]
 
     style CNS fill:#6a1b1b,stroke:#ff8fa3,color:#fff

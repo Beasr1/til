@@ -2,7 +2,7 @@
 
 ## The problem every earlier chapter failed to solve
 
-File 09 ended on a wall. Every on-device defence fails against a determined attacker because
+[File 09](09-defences-and-the-arms-race.md) ended on a wall. Every on-device defence fails against a determined attacker because
 it runs *inside the process on a device the attacker controls* — the attacker is below it and
 can edit what it sees. Two properties were always missing:
 
@@ -56,8 +56,8 @@ flowchart LR
 ```
 
 > **Teacher's aside.** This is the first secret in the whole course that root cannot get. Root
-> is UID 0 in the *normal world* (file 06); the TEE is not in the normal world. That one fact
-> is why everything below works and nothing in file 09 did. A root check asked the compromised
+> is UID 0 in the *normal world* ([file 06](06-root.md)); the TEE is not in the normal world. That one fact
+> is why everything below works and nothing in [file 09](09-defences-and-the-arms-race.md) did. A root check asked the compromised
 > system about itself; a hardware attestation asks a component the compromise *cannot enter*.
 > The guarantee comes entirely from where the key sits, not from how clever the check is.
 
@@ -95,9 +95,11 @@ sequenceDiagram
     A->>T: generate key, attest it, embed this challenge
     T-->>A: certificate chain (leaf carries the attestation extension)
     A->>S: the chain
-    Note over S: verify chain to a KNOWN Google/OEM root (obtained out of band)
-    Note over S: check the challenge matches (not a replay)
-    Note over S: read the extension: boot state, lock state, patch level
+    rect rgba(149, 213, 178, 0.18)
+        Note over S: verify chain to a KNOWN Google/OEM root (obtained out of band)
+        Note over S: check the challenge matches (not a replay)
+        Note over S: read the extension: boot state, lock state, patch level
+    end
 ```
 
 Why it holds: the leaf is signed by a key that lives in the TEE and chains to a **root the
@@ -126,13 +128,13 @@ device earns none):
 
 | Label | Meaning |
 |---|---|
-| `MEETS_DEVICE_INTEGRITY` | Genuine, certified Android device. **On Android 13+, backed by hardware proof that the bootloader is locked and the OS is a certified manufacturer image** (file 05) |
+| `MEETS_DEVICE_INTEGRITY` | Genuine, certified Android device. **On Android 13+, backed by hardware proof that the bootloader is locked and the OS is a certified manufacturer image** ([file 05](05-the-boot-chain-and-verified-boot.md)) |
 | `MEETS_BASIC_INTEGRITY` (opt-in) | Passes basic checks; bootloader **may be unlocked**, device may not be certified |
 | `MEETS_STRONG_INTEGRITY` (opt-in) | Genuine and certified **with a recent security update** (Android 13+: patched within the last year) |
 | `MEETS_VIRTUAL_INTEGRITY` (conditional) | A Google Play Games for PC emulator that passes integrity checks |
 | *(empty — no label)* | Signs of attack (API hooking) or compromise (root), or not a physical device |
 
-**`appIntegrity.appRecognitionVerdict`** — is this your unmodified binary (file 03)?
+**`appIntegrity.appRecognitionVerdict`** — is this your unmodified binary ([file 03](03-signing-is-identity.md))?
 `PLAY_RECOGNIZED` (app and certificate match what Google Play distributes), `UNRECOGNIZED_VERSION`
 (certificate or package name doesn't match), or `UNEVALUATED`.
 
@@ -140,11 +142,11 @@ device earns none):
 `LICENSED`, `UNLICENSED` (e.g. sideloaded), or `UNEVALUATED`.
 
 As of a change Google made in **May 2025**, `MEETS_DEVICE_INTEGRITY` requires a hardware-backed
-positive verified-boot verdict, tightening the link to file 05's lock state.
+positive verified-boot verdict, tightening the link to [file 05](05-the-boot-chain-and-verified-boot.md)'s lock state.
 
-Notice how the verdicts line up with the whole course: `appRecognitionVerdict` is file 03's
-signature identity, reported server-side; the empty device label is file 06/08's root and
-hooking; `MEETS_DEVICE_INTEGRITY` is file 05's locked, verified boot — each on-device thing an
+Notice how the verdicts line up with the whole course: `appRecognitionVerdict` is [file 03](03-signing-is-identity.md)'s
+signature identity, reported server-side; the empty device label is [file 06](06-root.md)/08's root and
+hooking; `MEETS_DEVICE_INTEGRITY` is [file 05](05-the-boot-chain-and-verified-boot.md)'s locked, verified boot — each on-device thing an
 attacker could spoof, now asserted from hardware and judged off-device.
 
 ## 10.4 The SafetyNet → Play Integrity transition
@@ -176,9 +178,9 @@ tightening.
 
 ## 10.5 Why this holds — and the honest limits
 
-It holds because it has exactly the two properties file 09 lacked: the signing key is in
+It holds because it has exactly the two properties [file 09](09-defences-and-the-arms-race.md) lacked: the signing key is in
 **hardware root can't reach**, and the verdict is checked by a **server the attacker doesn't
-control**. Remove either and it collapses straight back into file 09 — verify the token on the
+control**. Remove either and it collapses straight back into [file 09](09-defences-and-the-arms-race.md) — verify the token on the
 client and an attacker hooks the verifier; rely on a software-only signal and root spoofs it.
 
 ```mermaid
@@ -211,7 +213,7 @@ But "holds" is not "infallible", and the drive's rule is to say so plainly:
   ceiling over all abuse.
 - **Freshness and server-side verification are load-bearing.** The challenge/nonce must be
   fresh and the token verified on your server against a root you obtained independently. Skip
-  the nonce and an old token replays; verify on the client and you're back in file 09.
+  the nonce and an old token replays; verify on the client and you're back in [file 09](09-defences-and-the-arms-race.md).
 
 > ⚠️ The most common misuse is over-reading the verdict. `MEETS_DEVICE_INTEGRITY` is not a
 > trust score for the *user* and not proof your app is unhooked at the UI layer — it's a
@@ -220,12 +222,12 @@ But "holds" is not "infallible", and the drive's rule is to say so plainly:
 
 ## 10.6 The course in one arc
 
-Read top to bottom, the whole thing is one argument. An app is isolated by a **UID** (file 01)
+Read top to bottom, the whole thing is one argument. An app is isolated by a **UID** ([file 01](01-the-android-platform.md))
 and shipped as reversible **DEX** in a signed **APK** (files 02–03). A **static** attacker
 rewrites the file and is contained only by the **signature** (files 03, 07); a **dynamic**
 attacker rewrites the running process and is contained by nothing on-device (files 04, 08) —
 once they have **root**, which needs an unlocked **bootloader** (files 05–06). Every on-device
-defence therefore loses on a controlled device (file 09). The escape is to stop trusting the
+defence therefore loses on a controlled device ([file 09](09-defences-and-the-arms-race.md)). The escape is to stop trusting the
 device: let **hardware** the attacker can't reach sign a statement about the boot state and
 the app, and let a **server** the attacker doesn't own judge it (file 10). That — and
 genuinely only that — is what still stands when the client belongs to the adversary.
@@ -241,7 +243,7 @@ genuinely only that — is what still stands when the client belongs to the adve
 3. Walk the Key Attestation flow and identify the two things a server must check about the
    returned chain. What attack does each one stop?
 4. A device returns `MEETS_BASIC_INTEGRITY` but not `MEETS_DEVICE_INTEGRITY`. What can you
-   infer about its bootloader, and how does that tie back to file 05's lock states?
+   infer about its bootloader, and how does that tie back to [file 05](05-the-boot-chain-and-verified-boot.md)'s lock states?
 5. `appRecognitionVerdict` comes back `UNRECOGNIZED_VERSION`. Which earlier-chapter attack
    does that most likely indicate, and why could the app's *own* on-device signature check
    have missed what the server caught?

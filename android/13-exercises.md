@@ -16,7 +16,7 @@ attempt happened. The wall is in the OS, not in app logic.
 
 **2. Two developers, same package name.**
 Not the same app. The package name is just a claimable string; the system tells them apart by
-the **signing certificate** (file 03). They collide on install (you can't have two packages
+the **signing certificate** ([file 03](03-signing-is-identity.md)). They collide on install (you can't have two packages
 with one name), and neither can update over the other because the certificates differ.
 
 **3. `logcat` works, `cat` of the private file fails — both "me".**
@@ -35,7 +35,7 @@ never widens access to another app's private storage.
 Because reading another app's `/data` requires *already* being that app's UID or root. Gaining
 root means installing a trusted mechanism to become UID 0 — an `su` path the system honours,
 wired into system/boot components. Those live in the read-only, Verified-Boot-protected world
-(file 05). You can't drop a file in `/data` to become root; you must modify the protected
+([file 05](05-the-boot-chain-and-verified-boot.md)). You can't drop a file in `/data` to become root; you must modify the protected
 system/boot world, which is the hard part. `/data` is the prize, not the lever.
 
 ---
@@ -44,7 +44,7 @@ system/boot world, which is the hard part. `/data` is the prize, not the lever.
 
 **1. `app.apk` renamed to `app.zip` opens.**
 Modifying an app is trivial — it's a ZIP. Getting the modification *accepted* is the hard part
-(the signature, file 03). The two are decoupled: easy to edit, hard to impersonate.
+(the signature, [file 03](03-signing-is-identity.md)). The two are decoupled: easy to edit, hard to impersonate.
 
 **2. Reading Kotlin login logic — how much work?**
 Little. `classes.dex` carries class, method and field names plus the logic as bytecode; jadx
@@ -53,7 +53,7 @@ decompiles it to near-source Java in seconds. Obfuscation makes it uglier but st
 **3. Move the logic into a Rust `.so`.**
 Changed: it's now machine code, which doesn't decompile to clean source — the attacker must
 read disassembly, meaningfully more effort. Unchanged: it still executes on their device, so
-it can be disassembled, patched on disk, or hooked at runtime (file 08). A higher bar, same
+it can be disassembled, patched on disk, or hooked at runtime ([file 08](08-dynamic-attack-instrumentation.md)). A higher bar, same
 category.
 
 **4. "ART compiles at install, so you can't hook by method name."**
@@ -102,7 +102,7 @@ impersonation, not modification.
 **6. Re-signed copy talks to your server; device sig-check passed.**
 The server can compare the presented certificate to the known-good one it (or Google Play)
 distributes — the thing a device-side check structurally can't be trusted to do, because that
-check runs inside the attacker's process and can be hooked or edited out (file 09). The server
+check runs inside the attacker's process and can be hooked or edited out ([file 09](09-defences-and-the-arms-race.md)). The server
 is the one party the attacker doesn't control, so the check must live there.
 
 ---
@@ -133,7 +133,7 @@ injection) is not stopped by it.
 **5. Two protections between an app and Zygote.**
 The UID boundary (an app is its own UID and can't touch a system process) and the read-only,
 Verified-Boot-protected system/boot world (can't modify `app_process` or the ramdisk that
-launches Zygote). File 06 (root) removes the first; file 05 (unlock/Verified Boot) is what
+launches Zygote). [File 06](06-root.md) (root) removes the first; [file 05](05-the-boot-chain-and-verified-boot.md) (unlock/Verified Boot) is what
 must be defeated for the second.
 
 ---
@@ -164,7 +164,7 @@ must be destroyed first. The wipe severs the path.
 
 **5. Attacker unlocks successfully — two ways the device told on them.**
 (a) The boot state is now **orange** (unlocked/unverified), shown at boot and attestable. (b)
-The running system/boot image no longer matches the OEM-signed one. File 10 turns the first
+The running system/boot image no longer matches the OEM-signed one. [File 10](10-hardware-backed-attestation.md) turns the first
 into Play Integrity's device verdict and the second into Key Attestation's extension.
 
 **6. "I only added root, didn't break anything."**
@@ -200,11 +200,11 @@ Two separate features.
 **5. No `su` in `/system`, no manager app ⇒ clean?**
 Wrong because (a) systemless root never puts `su` in `/system`, so that path is legitimately
 empty on a rooted device; (b) the DenyList hides Magisk's artefacts from the checking app; and
-(c) the check itself can be hooked to report "clean" (file 08).
+(c) the check itself can be hooked to report "clean" ([file 08](08-dynamic-attack-instrumentation.md)).
 
 **6. DenyList fools the app; the server still declines.**
 The server reads the hardware-attested boot/lock state (orange/unlocked) via Key Attestation /
-Play Integrity, which originates in the **TEE**, below Magisk (file 10). DenyList can hide
+Play Integrity, which originates in the **TEE**, below Magisk ([file 10](10-hardware-backed-attestation.md)). DenyList can hide
 mounts in the normal world; it can't change what the TEE reports.
 
 ---
@@ -224,7 +224,7 @@ an unsigned APK. Not optional — every installable APK must be signed.
 
 **4. Re-signed, installs, backend rejects.**
 The signing certificate changed (the attacker's key, not the original), and the backend checks
-app identity server-side. Unavoidable: they don't hold the original private key (file 03), so
+app identity server-side. Unavoidable: they don't hold the original private key ([file 03](03-signing-is-identity.md)), so
 any rebuild must be signed with a different one.
 
 **5. "Encrypt the APK."**
@@ -253,7 +253,7 @@ frida-server needs **root** (to inject into another process); frida-gadget needs
 file, rooted device); gadget is the static path (modified file, no root).
 
 **3. Why LSPosed reaches every app but a Frida session one.**
-LSPosed hooks at the Zygote boundary (file 04), and every app is forked from Zygote, so all
+LSPosed hooks at the Zygote boundary ([file 04](04-zygote-and-the-process-model.md)), and every app is forked from Zygote, so all
 inherit the hooks. A Frida session attaches to a specific process, so only that one changes.
 
 **4. Port 27042 absent ⇒ no Frida?**
@@ -268,12 +268,12 @@ rewrite another process's code the way Frida can.
 **6. Shizuku at UID 2000 vs UID 0.**
 Over ADB it runs as the shell user (2000), bounded by what that user may do — it still can't
 read another app's private `/data/data` files (that needs the app's UID or root). A
-root-started Shizuku (UID 0) could. Straight back to file 01's UID boundary.
+root-started Shizuku (UID 0) could. Straight back to [file 01](01-the-android-platform.md)'s UID boundary.
 
 **7. Dynamic beats on-disk checks but needs one prerequisite.**
 Root (for frida-server / LSPosed), which needs an unlocked bootloader (files 05–06), which
 flips the boot state to orange. That orange state is what hardware attestation reports
-(file 10) — the signal that survives when on-device checks don't.
+([file 10](10-hardware-backed-attestation.md)) — the signal that survives when on-device checks don't.
 
 ---
 
@@ -295,7 +295,7 @@ hooking instead of reading Java — turning a quick bypass into a slower one. It
 the check unbreakable on a device the attacker controls."
 
 **4. Why shipping detections is partly self-defeating.**
-The attacker reads your DEX (file 07) and gets a precise checklist of what you test. Each
+The attacker reads your DEX ([file 07](07-static-attack-repackaging.md)) and gets a precise checklist of what you test. Each
 shipped check both defends and discloses the defence, so they spoof exactly those signals.
 
 **5. Tightening hits the wrong group.**
@@ -307,7 +307,7 @@ tightening taxes honest-but-unusual users more than adversaries.
 Worth it as deterrence: it blocks casual and scripted abuse cheaply and raises cost for the
 rest. The line: use on-device checks to raise cost and gather signals, never to *gate*
 anything that must be correct against a determined attacker on their own device — that needs
-off-device verification (file 10).
+off-device verification ([file 10](10-hardware-backed-attestation.md)).
 
 ---
 
@@ -331,10 +331,10 @@ an old genuine attestation. (Then read the extension for boot/lock/patch state.)
 **4. `MEETS_BASIC_INTEGRITY` but not `MEETS_DEVICE_INTEGRITY`.**
 The bootloader is likely unlocked and/or the device isn't certified. Basic integrity tolerates
 an unlocked bootloader; device integrity (especially Android 13+) requires a locked, verified
-boot. In file 05's terms: device integrity ≈ green/locked; basic tolerates orange.
+boot. In [file 05](05-the-boot-chain-and-verified-boot.md)'s terms: device integrity ≈ green/locked; basic tolerates orange.
 
 **5. `appRecognitionVerdict` = `UNRECOGNIZED_VERSION`.**
-Most likely repackaging (file 07): the app was rebuilt and re-signed with the attacker's key,
+Most likely repackaging ([file 07](07-static-attack-repackaging.md)): the app was rebuilt and re-signed with the attacker's key,
 so the certificate/package doesn't match Google Play's record. The app's own device-side
 signature check could be hooked or edited out (files 08–09); the server's check runs where the
 attacker can't reach and compares against Play's authoritative record.
@@ -354,7 +354,7 @@ Google-attested, so any honest device outside that definition fails by design.
 **8. The two properties, and removing either.**
 (1) The signing key lives in hardware root can't reach; (2) the verdict is checked by a server
 the attacker doesn't control. Remove (1) and it's a software-only signal that root spoofs
-(file 09). Remove (2) and it's a client-side check the attacker hooks (file 08). Either removal
+([file 09](09-defences-and-the-arms-race.md)). Remove (2) and it's a client-side check the attacker hooks ([file 08](08-dynamic-attack-instrumentation.md)). Either removal
 collapses it back into a file-09 defence.
 
 ---
@@ -520,18 +520,18 @@ it was endorsed by the old key.
 Safe on your own device or an emulator, against your own builds — no third-party target:
 
 - **Dissect an APK you built.** Rename it `.zip`, unzip, and list the entries. Find
-  `classes.dex`, `AndroidManifest.xml`, `resources.arsc`, `lib/<abi>/`. This makes file 02
+  `classes.dex`, `AndroidManifest.xml`, `resources.arsc`, `lib/<abi>/`. This makes [file 02](02-from-source-to-running-app.md)
   concrete in two minutes.
 - **See the signature.** Run `apksigner verify -v your.apk` and read which schemes (v1/v2/v3)
   verified. Change one byte and watch verification fail.
 - **Watch DEX reverse.** Open your own debug APK in jadx-gui. Then rebuild with r8/ProGuard
   minification on and open it again — compare how much harder it is to read, and confirm the
-  logic is still all there (file 02, file 09).
+  logic is still all there ([file 02](02-from-source-to-running-app.md), [file 09](09-defences-and-the-arms-race.md)).
 - **Round-trip with apktool.** `apktool d`, change a string resource, `apktool b`, then try to
-  install without signing — meet the "no certificates" error (file 07). Re-sign and it
+  install without signing — meet the "no certificates" error ([file 07](07-static-attack-repackaging.md)). Re-sign and it
   installs.
 - **Predict the boot partition.** `adb shell getprop ro.product.first_api_level` and decide
-  whether that device's ramdisk is in `boot` or `init_boot` (file 06).
+  whether that device's ramdisk is in `boot` or `init_boot` ([file 06](06-root.md)).
 - **Find the debugger signal.** On an emulator, attach a debugger and
   `adb shell cat /proc/<pid>/status | grep TracerPid` — see the non-zero value a detector
   would read (files 08–09).
@@ -541,7 +541,7 @@ Safe on your own device or an emulator, against your own builds — no third-par
 - **Dump an attestation chain and read the leaf.** Generate a Keystore key with
   `setAttestationChallenge`, call `KeyStore.getCertificateChain`, write the certificates out and
   run `openssl x509 -text -noout` on the leaf. Confirm `CN=Android Keystore Key`, serial `1`,
-  and the extension at `1.3.6.1.4.1.11129.2.1.17` (file 11 §11.1).
+  and the extension at `1.3.6.1.4.1.11129.2.1.17` ([file 11 §11.1](11-key-attestation-in-depth.md#111-what-actually-comes-back)).
 - **Find which list each field is in.** Parse that extension and print the tags present in
   `softwareEnforced` versus `hardwareEnforced`. Locate `attestationApplicationId` in one and
   `rootOfTrust` in the other — §11.4's whole argument, on your own device.
@@ -551,10 +551,11 @@ Safe on your own device or an emulator, against your own builds — no third-par
   `attestationApplicationId` is worth (files 05, 11).
 - **Confirm the digest you'd actually compare.** `keytool -printcert -jarfile your.aab` for your
   upload certificate, then the SHA-256 under *App signing key certificate* in the Play Console.
-  Note that they differ — that difference is file 11 §11.5's five-minute bug.
-- **Fetch both roots and the status list.** `curl https://android.googleapis.com/attestation/root`
-  and `.../attestation/status`. Note there are two roots with different key algorithms, and that
-  the status list contains only the non-normal entries (file 11 §11.2, §11.8).
+  Note that they differ — that difference is [file 11 §11.5](11-key-attestation-in-depth.md#115-attestationapplicationid--the-app-identity-field)'s five-minute bug.
+- **Fetch the roots and the status list.** `curl https://android.googleapis.com/attestation/root`
+  and `.../attestation/status`. Note there are several roots with different key algorithms
+  (three as of December 2026: RSA, ECDSA and ML-DSA), and that
+  the status list contains only the non-normal entries ([file 11 §11.2](11-key-attestation-in-depth.md#112-where-the-chain-terminates), §11.8).
 
 ## Questions worth asking me
 
@@ -570,7 +571,7 @@ Safe on your own device or an emulator, against your own builds — no third-par
   did we actually buy?"
 - "Why did unlocking the bootloader wipe the device, and what exactly would be at risk if it
   didn't?"
-- "Here's our attestation verification code — walk the nine checks in file 11 §11.7 and tell me
+- "Here's our attestation verification code — walk the nine checks in [file 11 §11.7](11-key-attestation-in-depth.md#117-the-server-side-check-order) and tell me
   which ones we're not doing."
 - "Which fields in this attestation dump may I believe, and what does each one depend on?"
 - "We ship an SDK into clients' apps. Design the app-identity check across all of them, and tell

@@ -166,8 +166,8 @@ flowchart TD
     F -- no --> A
     F -- yes --> G[5. Drop the OLD index]
     G --> H[6. Declared schema matches the database<br/>so the next sync is a no-op]
-    style E fill:#d4edda,stroke:#155724
-    style G fill:#fff3cd,stroke:#856404
+    style E fill:#1b4332,stroke:#95d5b2,color:#fff
+    style G fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 **1. Scan with the new index's exact filter.** Use the same `partialFilterExpression` as a

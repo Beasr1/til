@@ -379,10 +379,10 @@ flowchart TD
     F -->|"Yes"| G["Connected"]
     F -->|"No"| X3["Async error event —<br/>NOT a throw"]
 
-    style G fill:#dcfce7,stroke:#166534
-    style X2 fill:#fef3c7,stroke:#92400e
-    style X1 fill:#fee2e2,stroke:#991b1b
-    style X3 fill:#fee2e2,stroke:#991b1b
+    style G fill:#1b4332,stroke:#95d5b2,color:#fff
+    style X2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style X1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style X3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The two branches worth internalising are the ones that look identical in a bug
@@ -411,3 +411,5 @@ report and are not: a **synchronous throw** is the page's own policy, and an
 6. A page must reach a local service *and* be embedded in a customer's site whose
    CSP you do not control. What can you actually do, and what does that tell you
    about where this integration's real constraint lives?
+
+(Answers in [`11-exercises.md`](11-exercises.md).)

@@ -23,7 +23,7 @@ class-specific requests (Table 3.1, Table 3.2):
 
 | Request | `bRequest` | Direction | `wValue` | `wLength` | What it does |
 |---|---|---|---|---|---|
-| `DFU_DETACH` | 0 | host→device | `wTimeout` | 0 | Ask a running application to enter DFU mode (chapter 2) |
+| `DFU_DETACH` | 0 | host→device | `wTimeout` | 0 | Ask a running application to enter DFU mode ([chapter 2](02-getting-into-a-programmable-state.md)) |
 | `DFU_DNLOAD` | 1 | host→device | `wBlockNum` | block size | Send one block of firmware |
 | `DFU_UPLOAD` | 2 | device→host | `wBlockNum` | up to `wTransferSize` | Read one block back out |
 | `DFU_GETSTATUS` | 3 | device→host | 0 | 6 | The synchronisation point. See below |
@@ -33,7 +33,7 @@ class-specific requests (Table 3.1, Table 3.2):
 
 `wBlockNum` is a sequence number that "increments each time a block is transferred,
 wrapping to zero from 65,535" (§6.1.1). Note what that implies about maximum image size at
-a given transfer size, and note — chapter 4 — that one widely used extension gives
+a given transfer size, and note — [chapter 4](04-dfuse-and-the-memory-map.md) — that one widely used extension gives
 `wBlockNum` an entirely different job.
 
 ## `DFU_GETSTATUS`: six bytes that run the protocol
@@ -224,11 +224,11 @@ That sentence is the specification promising you a backup mechanism: whatever co
 required to be something you can put back. The host keeps requesting blocks "until it
 responds with a short frame as an end of file (EOF) indicator", the *device* chooses the
 address range and the formatting, and the host is responsible for appending the file suffix
-(chapter 6). `DFU_ABORT` stops an upload early.
+([chapter 6](06-integrity-is-not-authenticity.md)). `DFU_ABORT` stops an upload early.
 
 ⚠️ Upload is optional. `bitCanUpload` in `bmAttributes` says whether the device supports it
 at all, and a device may support downloads and refuse uploads — deliberately, since upload
-is also how someone extracts your firmware. If that bit is clear, chapter 5's
+is also how someone extracts your firmware. If that bit is clear, [chapter 5](05-single-bank-and-dual-bank.md)'s
 read-the-old-image-out-first strategy is simply unavailable to you, and you need to know
 that before you design around it.
 
@@ -244,7 +244,7 @@ After the zero-length download the device enters `dfuMANIFEST-SYNC`, then on the
 | 0 | `dfuMANIFEST-WAIT-RESET` | Issue a USB reset — unless `bitWillDetach` is also set, in which case the device detaches itself |
 
 "After the bus reset the device will evaluate the firmware status and enter the appropriate
-mode" (§7). Which is the sentence from chapter 1 again, seen from the other end: the device
+mode" (§7). Which is the sentence from [chapter 1](01-why-firmware-updates-are-hard.md) again, seen from the other end: the device
 decides, and a device that judges its own firmware bad should stay reachable.
 
 > **Teacher's aside.** The thing to carry away from this chapter is that DFU is
@@ -271,5 +271,5 @@ decides, and a device that judges its own firmware bad should stay reachable.
    didn't.
 6. `wBlockNum` wraps to zero from 65,535. For a device reporting `wTransferSize` of 1024
    bytes, what is the largest image a single download can carry before the counter wraps,
-   and why might that not actually be a limit on some devices? (Chapter 4 answers the
+   and why might that not actually be a limit on some devices? ([Chapter 4](04-dfuse-and-the-memory-map.md) answers the
    second half.)

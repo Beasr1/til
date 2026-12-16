@@ -23,8 +23,10 @@ First: you used `CLA=00` for a command the card only implements under a propriet
 such as `0x80`. The card is saying "wrong language", not "no such feature".
 
 Second, and unrelated to the card: you sent a **reader** pseudo-APDU that this reader
-doesn't implement. The card never saw it. Treating that as information about the card is a
-category error — it is information about the reader.
+doesn't implement. Not recognising it, the reader passed it to the card, which has no class
+`FF` and answered `6E 00`. The card's answer is honest, but treating it as information about
+the card is a category error — it is information about the reader. (A reader that implements
+the command but can't serve it answers `6A 81` instead.)
 
 **3. Why synthesise a contactless ATR?**
 
@@ -67,9 +69,10 @@ point: you must already know how to talk before you can ask anything.
 **3. Why synthesised, and what gives it away?**
 
 Covered in chapter 1 answer 3 for the "why". The giveaway is the fixed prefix `3B 8x 80 01`
-— `T0` with only `TD1` present, `TD1 = 0x80`, then `0x01`. A contact card's ATR carries its
-own interface bytes there instead, so that exact opening is not something a contact card
-produces.
+— `T0` with only `TD1` present, `TD1 = 0x80`, then `0x01`. A contact microprocessor card's ATR
+normally carries its own interface bytes there instead, so that opening is strong evidence,
+though not proof: it's a legal ISO 7816-3 ATR, and PC/SC uses the same template for contact
+memory cards.
 
 **4. Identical ATRs, different issuers — a fault?**
 
@@ -100,11 +103,11 @@ Three things, none of which is what the card can do:
 |---|---|---|
 | Interface parameters | `TA1` present or absent, and its value | Speed of the link, not the command set |
 | Issuer versioning inside the historical bytes | one byte flipping, e.g. `30` → `31` | Nothing the standard defines — it is proprietary |
-| Protocol support | `TD1` present, naming T=1 | **Yes** — see chapter 4 |
+| The interface it was read through | the PC/SC contactless template, `3B 8x 80 01` | The link, not the command set: the same card, read contactless |
 
 The `TCK` tells you about the third and only the third. It is present exactly when a
-protocol other than T=0 is indicated, so its presence is a signal that `TD1` said
-something. It tells you nothing about speed parameters, issuer versions or applications —
+protocol other than T=0 is indicated, and the contactless template's `TD2 = 01` indicates
+T=1, so its presence is a signal that `TD1` said something. It tells you nothing about speed parameters, issuer versions or applications —
 and it is a checksum, so it does not even tell you the ATR is *correct*, only that it was
 not corrupted in transmission.
 
@@ -127,9 +130,13 @@ Byte by byte:
 └────────── TS  = 3B, direct convention
 ```
 
-So the card offers **T=0 first, then T=1**. First-named wins by default, so a reader that
-does no negotiation speaks T=0 — the card supports both, which is not the same as the
-reader using both.
+Read literally, that's **T=0 first, then T=1**. But it is the PC/SC contactless template
+from chapter 2 — `3B 8x 80 01`, the historical bytes from the ATS, then `TCK` — and its ten
+historical bytes are identical to ATR 4's. So it is almost certainly the same card read
+through a contactless reader, where nothing was negotiated: `TD1` and `TD2` are the
+template's fixed bytes, not a contact configuration offering two protocols. (Had a contact
+card sent them, first-named would win by default and a reader that does no negotiation
+would speak T=0.)
 
 The checksum is the XOR of every byte from `T0` through the last historical byte:
 
@@ -210,12 +217,16 @@ failed attempt.
 The identical command with `Le` replaced by the length the card named. Not `GET RESPONSE` —
 that is for `61 XX`.
 
-**2. Why T=0 cannot return both.**
+**2. Why a T=0 command that sends and receives data takes two exchanges.**
 
-T=0 is byte-oriented: an exchange carries either a data field or a status, with no framing
-to delimit both in one direction. T=1 wraps each direction in a block with a length, so a
-response block can contain data followed by the status bytes. The constraint is in what the
-transport can frame, not in the command set.
+A T=0 command header has one length byte, `P3`, and it can mean only one thing: the number
+of bytes going to the card or the number expected back. So one exchange moves data in one
+direction. A response can still carry data followed by `SW1 SW2` (the `6C` exchange in
+chapter 4 ends `… 90 00`), but a command that sends data *and* wants data back has to be
+split: the data goes in with `P3` as its length, the card answers `61 XX`, and `GET RESPONSE`,
+which only receives, brings the data back. T=1 wraps each direction in a block that carries
+its own lengths, so one command block can say both. The constraint is in what the command
+header can describe, not in the command set.
 
 **3. Identical code, one card fails.**
 

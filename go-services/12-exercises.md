@@ -135,11 +135,13 @@ for as long as the attacker keeps trickling.
 
 **2. A 90-second hang under `WriteTimeout: 30s`.**
 
-At 60 seconds the handler is still blocked on the dependency. Its context isn't cancelled
-(unless the client disconnected, which cancels it for HTTP/1.1). At 90 seconds the
+Over HTTP/1.1, at 60 seconds the handler is still blocked on the dependency. Its context isn't
+cancelled (unless the client disconnected, which cancels it for HTTP/1.1). Over HTTP/2 the
+answer changes: Go resets the stream at 30 seconds and cancels the handler's context, so the
+client sees a stream error then and a handler that honours its context stops. At 90 seconds the
 dependency answers, the handler writes, the write fails because the connection's write
 deadline passed long ago, and the client, which has waited the whole 90 seconds, gets a
-connection error such as `EOF`. Nothing told it at 30 seconds.
+connection error such as `EOF`. Over HTTP/1.1, nothing told it at 30 seconds.
 
 **3. `TimeoutHandler` set, slow requests still hold database connections.**
 

@@ -173,8 +173,8 @@ flowchart LR
     end
     W1 -- "traceparent header" --> S2
     P1 -- "traceparent in message headers" --> Q[("topic")] --> C3
-    style P1 fill:#f9d77e,stroke:#333
-    style C3 fill:#f9d77e,stroke:#333
+    style P1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style C3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 For HTTP in Go, `otelhttp.NewTransport` and `otelhttp.NewHandler` are those wrappers. Build the
@@ -226,8 +226,9 @@ func (p *Producer) Send(ctx context.Context, m Message) error {
 On the consumer side, the order of operations matters. **Open the consumer span before you
 deserialise the payload.** If you parse first and only start a span on success, a malformed
 message (the poison pill that's stalling your partition) produces no span at all, and the one
-message you most need to see is invisible. Started first, it becomes a span that's linked to its
-producer and marked as an error:
+message you most need to see is invisible. Started first, it becomes a span whose parent is its
+producer, marked as an error. (Parent or link is a real choice; see
+[Parent or link?](#parent-or-link-where-the-convention-and-common-practice-differ) below.)
 
 ```go
 func (c *Consumer) handle(m Message) {

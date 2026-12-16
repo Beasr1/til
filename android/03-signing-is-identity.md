@@ -5,7 +5,7 @@ reason a static attack is contained, and the precise shape of what it *doesn't* 
 
 ## The problem
 
-File 02 left us with an uncomfortable fact: an APK is a ZIP, and anyone can unzip it, change
+[File 02](02-from-source-to-running-app.md) left us with an uncomfortable fact: an APK is a ZIP, and anyone can unzip it, change
 `classes.dex`, and zip it back. If the system installed whatever ZIP you handed it, "modify
 any app" would be a five-minute job and there'd be no such thing as app integrity.
 
@@ -84,7 +84,7 @@ Put those together and the consequence is sharp:
 > read the real one's data. It cannot claim the real one's signature permissions. Its
 > certificate no longer matches the one your server (or Google Play) remembers.**
 
-That is the containment on static attacks, and it's why file 02's "it's just a ZIP" doesn't
+That is the containment on static attacks, and it's why [file 02](02-from-source-to-running-app.md)'s "it's just a ZIP" doesn't
 end the story.
 
 > **Teacher's aside.** "Signed" does not mean "trustworthy", and it does not by itself mean
@@ -125,7 +125,7 @@ schemes verified ([developer.android.com/tools/apksigner](https://developer.andr
 > ⚠️ `zipalign` must run **before** v2+ signing, never after. v2+ signs the whole file, so
 > realigning bytes afterwards changes the file and *breaks the signature you just applied*.
 > The correct order is: build → zipalign → sign. Doing it backwards produces an APK that
-> fails verification, and it's a classic repackaging-pipeline mistake (file 07).
+> fails verification, and it's a classic repackaging-pipeline mistake ([file 07](07-static-attack-repackaging.md)).
 
 ```mermaid
 flowchart LR
@@ -138,7 +138,7 @@ flowchart LR
 
 ## 3.5 The limit of what signing does
 
-Be precise about the boundary, because it's where file 10 becomes necessary.
+Be precise about the boundary, because it's where [file 10](10-hardware-backed-attestation.md) becomes necessary.
 
 Signing stops a modified app from **masquerading** as yours: updating over it, inheriting its
 data and permissions, being recognised by a verifier that pinned your certificate. What
@@ -149,7 +149,7 @@ identity.
 
 So on the *client*, signing bounds the damage; it doesn't prevent the modification. The thing
 that lets a *server* refuse to deal with the re-signed copy is checking the certificate
-server-side — which is exactly what Play Integrity's app-integrity verdict does (file 10):
+server-side — which is exactly what Play Integrity's app-integrity verdict does ([file 10](10-hardware-backed-attestation.md)):
 it reports whether the running app's certificate matches the one Google Play distributes.
 Signing creates the identity; attestation is what reports that identity to someone off the
 device who can act on it.

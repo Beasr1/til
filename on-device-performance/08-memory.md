@@ -202,7 +202,7 @@ flowchart LR
     D --> E
     E --> A
     B -- flat --> F[Done]
-    style B fill:#f9d77e,stroke:#333
+    style B fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 | Build | PSS after round 2 | After round 10 | Per round |

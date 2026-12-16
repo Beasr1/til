@@ -120,8 +120,8 @@ one question: how many kernel threads carry your program's threads?
 | Model | Mapping | Blocking system call | Uses many CPUs? | Examples |
 |---|---|---|---|---|
 | **1:1** | Each language thread is one kernel thread | Blocks only that thread | Yes | Linux pthreads, Rust `std::thread`, C++ `std::thread` in practice, Java platform threads |
-| **N:1** ("green threads") | Many user threads on one kernel thread | Blocks *all* of them | No | Early JVMs' "green threads"; Rust's pre-1.0 runtime offered them |
-| **M:N** | Many user threads multiplexed onto fewer kernel threads by a runtime | The runtime moves other work to another kernel thread | Yes | Go goroutines; async runtimes like Tokio, in a different form (§2.6) |
+| **N:1** ("green threads") | Many user threads on one kernel thread | Blocks *all* of them | No | Early JVMs' "green threads" |
+| **M:N** | Many user threads multiplexed onto fewer kernel threads by a runtime | The runtime moves other work to another kernel thread | Yes | Go goroutines; Rust's pre-1.0 libgreen; async runtimes like Tokio, in a different form (§2.6) |
 
 ```mermaid
 flowchart LR
@@ -158,7 +158,8 @@ at the cost of a much more complicated runtime. Rust tried a runtime of this kin
 removed it: [RFC 230](https://rust-lang.github.io/rfcs/0230-remove-runtime.html)
 (2014) proposed "to remove the *runtime system* that is currently part of the standard
 library, which currently allows the standard library to support both native and green
-threading", and today the Rust book says the standard library "uses a *1:1* model of
+threading". (RFC 230 also shows that "green threads" is an overloaded label: "In Rust's green
+threading, tasks are scheduled M:N".) Today the Rust book says the standard library "uses a *1:1* model of
 thread implementation" ([ch16-01](https://doc.rust-lang.org/book/ch16-01-threads.html)).
 
 > **Teacher's aside.** On Linux, the kernel barely distinguishes processes from threads.
@@ -311,7 +312,7 @@ flowchart TB
     GQ["global run queue"] -.-> P0
     GQ -.-> P1
     P1 -.->|"idle P steals<br/>half of P0's queue"| P0
-    style M2 fill:#6a040f,stroke:#ffba08,color:#fff
+    style M2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
     style P0 fill:#264653,stroke:#8ecae6,color:#fff
     style P1 fill:#264653,stroke:#8ecae6,color:#fff
 ```

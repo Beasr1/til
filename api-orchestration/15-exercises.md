@@ -1414,6 +1414,9 @@ probability 2^-(256 − 6n).
 - MUST: 256 − 6n ≥ 128, so n ≤ 21.3. At most 21 random characters, 25 with the prefix.
 - SHOULD: 256 − 6n ≥ 160, so n ≤ 16. At most 16 random characters, 20 with the prefix.
 
+For the base 62 keys §11.2 ends on, each character carries log₂ 62 ≈ 5.95 bits, so the bounds
+become n ≤ 21.5 and n ≤ 16.1: the same 21 and 16.
+
 Eight is far inside both. The catch is that what's shown adds up across places: a list showing the
 first 8 characters and a log line showing the last 8 reveal 48 random bits between them. Show the
 same characters everywhere.

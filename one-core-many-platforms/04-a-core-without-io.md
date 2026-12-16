@@ -62,7 +62,7 @@ flowchart LR
     R -->|events: results,<br/>ticks| F
     R --> N[Network]
     R --> C[Camera, ML, NFC]
-    style F fill:#f9d77e,stroke:#333
+    style F fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 ## 4.3 The runner

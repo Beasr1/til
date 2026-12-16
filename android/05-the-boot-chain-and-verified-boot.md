@@ -2,7 +2,7 @@
 
 ## The problem
 
-File 04 ended on a cliff: injecting code system-wide means running a modified OS, and
+[File 04](04-zygote-and-the-process-model.md) ended on a cliff: injecting code system-wide means running a modified OS, and
 something stops the device from doing that. This chapter is that something. The question it
 answers is blunt: **when you power on the phone, what stops it from booting an operating
 system an attacker swapped in?** If nothing did, every defence above it — the sandbox,
@@ -60,13 +60,13 @@ moment that block is read, not merely at boot
 
 The teaching consequence: you cannot quietly edit the system partition of a Verified-Boot
 device and have it keep working. That is exactly why modern root is *systemless* — it avoids
-touching the verity-protected partitions at all (file 06).
+touching the verity-protected partitions at all ([file 06](06-root.md)).
 
 ## 5.3 The lock states, by colour
 
 AVB reports the device's trust state at boot as one of four colours. You'll see these on the
 warning screen of an unlocked or custom device, and — crucially — hardware can attest to them
-(file 10). From AOSP's boot-flow documentation
+([file 10](10-hardware-backed-attestation.md)). From AOSP's boot-flow documentation
 ([source.android.com/docs/security/features/verifiedboot/boot-flow](https://source.android.com/docs/security/features/verifiedboot/boot-flow)):
 
 | State | Bootloader | What it means | User sees |
@@ -79,7 +79,7 @@ warning screen of an unlocked or custom device, and — crucially — hardware c
 The one to burn in is **orange = unlocked = unverified**. An unlocked bootloader doesn't check
 anything, so it will happily boot a modified OS — which is what rooting needs. The cost of
 that freedom is that the device now openly advertises the orange state, and that advertisement
-is what later makes root detectable *off* the device (file 10).
+is what later makes root detectable *off* the device ([file 10](10-hardware-backed-attestation.md)).
 
 ```mermaid
 flowchart TD
@@ -134,7 +134,7 @@ flowchart TD
 > (a) wipe your data, so the freedom can't be turned against the previous owner, and (b)
 > *visible* and *attestable*, so a bank's server can decline to trust the result. You keep
 > control of your device; you just can't both root it and present it as pristine. Hold that
-> — it's the exact shape of why file 10 works and file 09 doesn't.
+> — it's the exact shape of why [file 10](10-hardware-backed-attestation.md) works and [file 09](09-defences-and-the-arms-race.md) doesn't.
 
 > ⚠️ "Locked bootloader" and "encrypted data" are not the same guarantee, but they're
 > entangled: the lock is what makes the encryption's trust assumption (only the verified OS
@@ -151,7 +151,7 @@ An attacker who wants to run a modified OS has, broadly, two routes:
   that lets unsigned code run while the state still reports **green**. This is what a
   genuinely dangerous compromise looks like, and it's rare and device-specific.
 
-The entire premise of hardware-backed attestation (file 10) is that the first route is honest
+The entire premise of hardware-backed attestation ([file 10](10-hardware-backed-attestation.md)) is that the first route is honest
 about itself — the hardware reports orange — and the second is hard. Keep both in view: the
 common case is a cooperative user who unlocked their own phone, not a broken root of trust.
 

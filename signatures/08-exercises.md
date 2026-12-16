@@ -330,8 +330,8 @@ should never be the party whose signature you're checking.
 **1. Go signs, Node re-serialises.**
 
 Go's `Marshal` HTML-escapes `&` inside strings, so the signed bytes contain
-`Tom & Jerry` — six characters where the ampersand was. Node's `JSON.parse` turns
-`&` back into `&`, and `JSON.stringify` emits a bare `&`. The verifier hashes
+`Tom \u0026 Jerry` — six characters where the ampersand was. Node's `JSON.parse` turns
+`\u0026` back into `&`, and `JSON.stringify` emits a bare `&`. The verifier hashes
 `Tom & Jerry`, a different byte string, and the signature fails. Plain ASCII letters and
 numbers pass only because neither library escapes or reformats them.
 
@@ -348,7 +348,7 @@ differ. It should verify the received body and parse afterwards.
 
 Any three of: `<`, `>` or `&` in a string (Go escapes them by default; Node and Python
 don't — `SetEscapeHTML(false)` on a Go `Encoder` turns it off); a non-ASCII character such
-as `ë` (Python escapes it to `ë` because `ensure_ascii=True` is the default); any
+as `ë` (Python escapes it to `\u00eb` because `ensure_ascii=True` is the default); any
 payload at all with Python's defaults, because `separators` defaults to `", "` and `": "` —
 with spaces; a float like `1.0` (Python writes `1.0`, Go and Node write `1`); an integer
 above 2⁵³ (Python keeps it exact, Go-into-`any` and Node round it to a double); and Go's

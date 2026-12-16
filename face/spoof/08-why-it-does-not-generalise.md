@@ -126,7 +126,7 @@ about.
 
 An ensemble helps when its members **fail independently** — different cues, different
 failure modes. It hurts when members are correlated in their *false rejects*, because
-combining under a majority-style rule accumulates their union.
+combining under a majority-style rule turns every reject they share into the ensemble's reject.
 
 Consider three models on genuine users, where model C is much stronger:
 

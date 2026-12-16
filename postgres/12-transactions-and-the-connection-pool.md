@@ -122,7 +122,7 @@ func newPool(ctx context.Context, url string, maxConns int32) (*pgxpool.Pool, er
 	if err != nil {
 		return nil, err
 	}
-	cfg.MaxConns = maxConns // from the connection budget (§12.5), not a default
+	cfg.MaxConns = maxConns // from the connection budget (§12.6), not a default
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.HealthCheckPeriod = time.Minute
 	return pgxpool.NewWithConfig(ctx, cfg)
@@ -150,7 +150,7 @@ fn new_pool(max_size: usize) -> Pool {
     cfg.user = Some("postgres".into());
     // The default, Fast, only checks Client::is_closed(); Verified also runs a test query.
     cfg.manager = Some(ManagerConfig { recycling_method: RecyclingMethod::Verified });
-    let mut pool = deadpool_postgres::PoolConfig::new(max_size); // from the budget, §12.5
+    let mut pool = deadpool_postgres::PoolConfig::new(max_size); // from the budget, §12.6
     // The default Timeouts has none set: a caller can wait for a slot for ever.
     pool.timeouts = Timeouts {
         wait: Some(Duration::from_secs(2)),
@@ -204,7 +204,7 @@ which is the right call when you don't know what state it's in.
 const { Pool } = require('pg');
 
 const pool = new Pool({
-  max: 10,                        // from the budget, §12.5 (10 is also the default)
+  max: 10,                        // from the budget, §12.6 (10 is also the default)
   connectionTimeoutMillis: 2000,  // default 0: wait for ever
 });
 

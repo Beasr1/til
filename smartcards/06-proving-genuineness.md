@@ -477,9 +477,10 @@ command would be broken by the very traffic meant to save it, so test each card.
 Two details from the same case:
 
 - **The command reached the card.** `FF CA 00 00 00` is widely implemented as a request the
-  *reader* answers itself, returning the card's UID: a PC/SC pseudo-APDU (file 01). I haven't
-  checked the PC/SC text on it. This reader, on its old firmware, passed it straight to the
-  card, which is why the card answered `6E 00`. The link stayed busy either way, but you can't assume a pseudo-APDU
+  *reader* answers itself, returning the card's UID: a PC/SC pseudo-APDU (file 01). PC/SC Part 3
+  §3.2.2.1 defines it as Get Data and requires compliant readers to support it. This reader,
+  on its old firmware, didn't, so it passed the command to the card, which is why the card
+  answered `6E 00`. The link stayed busy either way, but you can't assume a pseudo-APDU
   stays in the reader.
 - **Contactless only.** A class byte of `FF` is invalid on a card, and contact didn't need the
   help: the contact link held its state through the same waits unaided.

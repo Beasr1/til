@@ -156,7 +156,7 @@ flowchart LR
         VI --> S
         S --> P["prompt = instructions<br/>+ retrieved chunks + question"] --> L["LLM"] --> A["answer, citing chunks"]
     end
-    style S fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style S fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 The highlighted step is where most quality problems live: if the right passage isn't

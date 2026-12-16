@@ -51,7 +51,7 @@ command codes it implements. AN3156 §4.2 gives the four bytes a compliant bootl
 
 That is the right first request to send: ask the device what it can do rather than assuming.
 
-### The four download commands
+### The five download commands
 
 From AN3156 §5:
 
@@ -72,7 +72,7 @@ Address = ((wBlockNum − 2) × wTransferSize) + Address_Pointer
 Two things fall out of that. Blocks start at 2 because 0 is the command escape and 1 is
 reserved. And because the pointer can be moved at any time, an image far larger than
 `wBlockNum` could count to is transferred by re-pointing rather than by counting — the wrap
-limit from chapter 3 stops being a constraint.
+limit from [chapter 3](03-the-dfu-state-machine.md) stops being a constraint.
 
 ### Nothing happens until you ask for status
 

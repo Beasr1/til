@@ -2,7 +2,7 @@
 
 ## The problem
 
-Chapter 1 left us with an instruction we cannot carry out: "tell the device to become a
+[Chapter 1](01-why-firmware-updates-are-hard.md) left us with an instruction we cannot carry out: "tell the device to become a
 programmer". There is no standard button for that. The device is busy being a reader, or a
 sensor, and the code that would accept a new image is either dormant or absent.
 
@@ -201,7 +201,7 @@ Put the two halves together and a specific failure appears, worth naming because
 defences later in the course are partly aimed at it.
 
 The host sends the reboot command. The device obeys — it is now in its bootloader. The host
-then fails to find it: the wrong driver is bound (chapter 7), the serial number is missing,
+then fails to find it: the wrong driver is bound ([chapter 7](07-the-windows-driver-problem.md)), the serial number is missing,
 the enumeration timeout is too short. The host reports a clean failure and gives up.
 
 Nothing has been erased. No flash is at risk. And yet the device is sitting in upgrade mode
@@ -212,7 +212,8 @@ tells it to leave.
 bootloader to *leave* — and it should do so on the error path, not just the happy path. An
 update that aborts after the reboot but before any write should put the device back where
 it found it. Otherwise "the update failed safely" and "the device works" are two different
-statements.
+statements. In the failure above the tool never reached the bootloader, so it can't send that
+command either; then the error message has to tell the user to power-cycle the device.
 
 ```mermaid
 flowchart TD

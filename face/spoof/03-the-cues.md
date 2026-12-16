@@ -175,8 +175,9 @@ Widen the crop and attacks often reveal themselves at the *edges*:
 - the cut **edge of the paper**
 - the desk behind, at a different focal plane
 
-This is cheap and effective, and it's why crop margin is a real design decision (file 05).
-A tight crop sees only skin texture; a 2.5× crop can see the bezel. Some models
+This is cheap and effective, and it's why crop margin is a real design decision
+([file 05 §5.3](05-the-pipeline.md#53-the-crop-margin-is-a-model-parameter)). A tight crop sees only skin
+texture; a crop of roughly 2.7× or wider can see the bezel. Some models
 deliberately run at multiple scales for exactly this reason.
 
 **Where it fails.** A careful attacker fills the frame with the screen so no bezel is

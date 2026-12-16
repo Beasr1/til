@@ -101,7 +101,7 @@ dedupe by `top` as above, or walk the text nodes yourself.
 
 ### Sweep the variable instead of sampling it
 
-The wrapping bug in file 03 §3.4 lived in bands 40–80px wide. Testing 375, 768 and 1280 misses
+The wrapping bug in file 03 §3.4 lived in bands 40–82px wide. Testing 375, 768 and 1280 misses
 them. Sweep:
 
 ```js

@@ -198,13 +198,17 @@ is defined in terms of processing rather than severity.
 
 ## File 03 — How the version gets chosen
 
-**1. Why does ALPN cost no extra round trip?**
+**1. Why ALPN gets HTTP/2 from the first request, and `Upgrade` doesn't.**
 
-Because it rides inside a handshake that was happening regardless. The protocol
+Because ALPN rides inside a handshake that was happening regardless. The protocol
 list goes in the ClientHello and the selection comes back in the ServerHello —
-the same two flights that establish TLS. `Upgrade` runs *after* a connection is
-established: a full HTTP/1.1 request and response must complete before the
-switch, and that exchange exists only to ask the question.
+the same two flights that establish TLS — so the first request is already HTTP/2.
+`Upgrade` runs *after* the connection is established: the first request goes out
+whole as HTTP/1.1, and the connection carries nothing else until the `101`
+arrives. That request isn't wasted — RFC 7540 §3.2 answers it on stream 1 once
+HTTP/2 starts — but multiplexing waits for it. Getting concurrency from the start
+means upgrading with an `OPTIONS` request first, which the RFC itself says costs
+"an additional round trip".
 
 **2. Client offers `["h2", "http/1.1"]`, server supports only HTTP/1.1.**
 
@@ -542,18 +546,25 @@ explanation and the wrong one.
 
 **6. `SSL_CERT_FILE` pointed at one private root.**
 
-It is worse than doing nothing because it *replaces* the search list rather than
-adding to it. Go tries its `certFiles` paths in order and uses the first that
-exists; `SSL_CERT_FILE` overrides that entirely. So you have gained one private
-root and silently lost all hundred-odd public ones — connections that worked
-before now fail, and the variable you set to fix trust is what broke it.
+It works because `SSL_CERT_FILE` replaces only Go's list of *files*. Go then reads
+every file in `/etc/ssl/certs` and `/etc/pki/tls/certs` unless `SSL_CERT_DIR` says
+otherwise, and Debian keeps its public roots in `/etc/ssl/certs`. Measured: 148
+roots normally, 149 with the private root in `SSL_CERT_FILE`, public ones still
+trusted. The setup is leaning on a directory nobody named.
 
-Two ways to get what you wanted:
+What breaks it: an image without that directory (a minimal or `scratch` image with
+only the mounted file), or `SSL_CERT_DIR` set for some other reason. With
+`SSL_CERT_DIR=/nonexistent` as well, the count drops to 1 and every public host
+fails with an unknown authority — connections that worked before now fail, and
+nothing about the variable you set changed.
+
+Two ways that don't depend on it:
 
 - Concatenate the private root onto a copy of the public bundle and point
   `SSL_CERT_FILE` at the combined file.
-- Use `SSL_CERT_DIR` instead, which names directories to search rather than a
-  single replacement file, so the private root sits alongside the system set.
+- Use `SSL_CERT_DIR` to name both directories, the system one and yours
+  (`/etc/ssl/certs:/etc/private-roots`; Go and OpenSSL both separate entries with
+  `:`), so the private root sits alongside the system set explicitly.
 
 ---
 
@@ -570,9 +581,12 @@ openssl s_client -connect example.com:443 -servername example.com </dev/null 2>/
 Note that the issuer is an intermediate, not a root — then look for where the root
 itself is on your machine. It was never sent.
 
-**Prove the trust store is just a file.** Point `SSL_CERT_FILE` at `/dev/null` for
-one command and watch every HTTPS call fail with an unknown-authority error, on a
-machine where nothing is wrong. Then unset it. This is the container failure
+**Prove the trust store is just a file.** In a Linux container, point
+`SSL_CERT_FILE` at `/dev/null` *and* `SSL_CERT_DIR` at `/nonexistent` for one
+command, and watch every HTTPS call from a Go program or `openssl` fail with an
+unknown-authority error, on a machine where nothing is wrong. (Setting only
+`SSL_CERT_FILE` changes nothing there, because the directory scan still finds the
+public roots, which is its own lesson.) Then unset them. This is the container failure
 reproduced in one line, and it is worth feeling once.
 
 **Find your language's list.** Locate the equivalent of Go's `certFiles` in

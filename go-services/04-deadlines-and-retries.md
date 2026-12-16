@@ -49,8 +49,8 @@ Here's a configuration that looks reasonable piece by piece:
 Now add up the worst case: five attempts that each time out after 30 s, with backoff in
 between, is more than 150 s. The elapsed-time cap doesn't save you if it's only checked
 *between* attempts. An attempt that starts at 59 s runs to 89 s. Meanwhile the server
-stopped being able to write a response at 30 s (chapter 3). So for over two minutes the
-service does work whose result can't be delivered, and the client sees a bare connection
+stopped being able to write a response at 30 s (chapter 3). So for up to 90 s, and for over
+two minutes if the cap is never checked, the service does work whose result can't be delivered, and the client sees a bare connection
 error at the end.
 
 ```

@@ -38,10 +38,10 @@ flowchart TD
     R -- still failing --> S[Stop consuming: pause, alert, don't commit]
     H -- permanent error --> DLQ
     DLQ -- write confirmed --> C
-    style S fill:#ffe9a8,stroke:#b8860b
+    style S fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
-The yellow node is the one most consumers lack. If a dependency is down, the right move is
+The amber node is the one most consumers lack. If a dependency is down, the right move is
 usually to stop, not to keep pulling messages and failing them. A paused consumer builds
 **lag**, which you can monitor and which drains when the dependency recovers. A consumer
 that dead-letters everything produces a pile of messages that someone has to replay by

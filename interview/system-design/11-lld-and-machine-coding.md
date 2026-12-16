@@ -171,7 +171,7 @@ flowchart TD
     PR -.-> H["Hourly"]
     PR -.-> WK["Weekend<br/>(follow-up)"]
     LOT --> E["Vehicle · Slot · Ticket<br/>plain data"]
-    style LOT fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style LOT fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 The dashed boxes are where follow-up requirements land: as new types, with `Lot` untouched.

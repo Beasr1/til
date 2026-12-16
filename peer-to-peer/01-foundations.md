@@ -139,8 +139,8 @@ flowchart LR
     I --> NB["NAT B<br/>drops unsolicited inbound"]
     NB --> B["Peer B<br/>10.0.0.42"]
     I -.-> S["A server with a public IP:<br/>both peers can reach it"]
-    style NA fill:#7f1d1d,color:#fff
-    style NB fill:#7f1d1d,color:#fff
+    style NA fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style NB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
     style S fill:#1b4332,color:#fff
 ```
 
@@ -163,7 +163,7 @@ flowchart TD
     P -->|works| A
     P -->|fails| R --> A
     style P fill:#264653,color:#fff
-    style A fill:#b45309,color:#fff
+    style A fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 | Step | The question | Standard tool | Covered in |

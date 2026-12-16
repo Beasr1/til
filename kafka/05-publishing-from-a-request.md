@@ -137,7 +137,7 @@ flowchart LR
     R[Relay] -->|poll unsent rows| DB
     R -->|publish, acks=all| K[Kafka]
     R -->|mark sent| DB
-    style DB fill:#d8f0d8,stroke:#2e7d32
+    style DB fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 The relay can crash between publishing and marking a row sent, so it may publish twice.

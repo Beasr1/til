@@ -89,7 +89,7 @@ flowchart LR
     S2 -.-> S3
     iv01 --> sd
 
-    style iv01 fill:#f9d77e,stroke:#b8860b,color:#000
+    style iv01 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 **The side tracks**

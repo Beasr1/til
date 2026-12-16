@@ -230,3 +230,5 @@ is a two-command bisection of a bug that otherwise looks like a mystery.
 5. `REFUSED_STREAM` (0x07) is defined as the stream never having been processed,
    which makes it safe to retry on another connection. Why would retrying on
    `CANCEL` (0x08) or `INTERNAL_ERROR` (0x02) be unsafe by comparison?
+
+(Answers in [`11-exercises.md`](11-exercises.md).)

@@ -16,7 +16,7 @@ From the `http.Server` documentation in `server.go`:
 |---|---|---|
 | `ReadHeaderTimeout` | Reading the request line and headers | "the Handler can decide what is considered too slow for the body" |
 | `ReadTimeout` | Reading the whole request, body included | "most users will prefer to use ReadHeaderTimeout" |
-| `WriteTimeout` | Writing the response | "It is reset whenever a new request's header is read" |
+| `WriteTimeout` | From reading the request header to the end of the response, so the handler's run time counts | "It is reset whenever a new request's header is read" |
 | `IdleTimeout` | Waiting for the next request on a keep-alive connection | Falls back to `ReadTimeout` if zero |
 | `MaxHeaderBytes` | Size of the request headers | "It does not limit the size of the request body" |
 
@@ -58,6 +58,12 @@ sequenceDiagram
     S--xC: the write fails: a bare EOF after 2.003 s
     end
 ```
+
+> ⚠️ That run was HTTP/1.1. Over HTTP/2, Go keeps a timer per stream, and when `WriteTimeout`
+> fires it resets the stream and cancels the handler's context. The same test over HTTP/2 (Go
+> 1.26.5): the client got `stream error: stream ID 1; INTERNAL_ERROR` after 510 ms, and the
+> handler returned at 500 ms with `ctx.Err() = context canceled`. So the same server setting
+> behaves differently depending on which protocol the client negotiated.
 
 A `WriteTimeout` protects the server from slow *readers*: clients that won't consume a
 response. It's not a request timeout.

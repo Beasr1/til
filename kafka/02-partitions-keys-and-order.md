@@ -145,6 +145,12 @@ UPDATE staleness
 Without the last line, a "re-verified" event that arrives late resolves a staleness that
 was detected *after* the verification, and the customer looks current when they aren't.
 
+That condition guards one direction: a late "re-verified". The diagram above shows the
+other, a late "changed" arriving after the verification that supersedes it. The mirror
+guard belongs on that handler: keep each customer's latest verification time, and when a
+"changed" event carries a change time earlier than it, don't open a staleness, or open it
+already resolved. Both guards compare the events' own times, which is the point.
+
 > **Teacher's aside.** "Kafka guarantees ordering" is the most common sentence people
 > half-remember about Kafka. The real guarantee is *per partition*, and getting per-key
 > order out of it depends on a client setting most people never look at. Across topics

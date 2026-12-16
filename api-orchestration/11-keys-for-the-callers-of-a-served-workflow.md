@@ -36,8 +36,8 @@ flowchart LR
     sync["crm-sync"] -->|"its own key"| invoices["/serve/invoices"]
     operator -->|"API token"| api["the engine's API: edit, publish, read runs"]
     operator -.->|"API token: refused"| orders
-    style orders fill:#2a9d8f,color:#fff
-    style invoices fill:#2a9d8f,color:#fff
+    style orders fill:#264653,stroke:#8ecae6,color:#fff
+    style invoices fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 Each key opens one workflow's URL and nothing else, and each is named for the caller that holds
@@ -438,7 +438,8 @@ why that holds for a fast hash.
 The first 8 characters are there because people have to tell keys apart. A list that says
 "billing, `cnd_AAEC…`, active" lets an operator match the row to the key a caller says they hold.
 Those 8 are the prefix and 4 random characters, 24 of the key's 256 bits, which leaves 232
-unknown: still far past RFC 6749's bound, and Check yourself 1 works out how much more could
+unknown (in base64url; base 62's log₂ 62 ≈ 5.95 bits a character make it 23.8, a difference
+that changes nothing below): still far past RFC 6749's bound, and Check yourself 1 works out how much more could
 safely be shown.
 
 ## 11.4 Why a fast hash is enough

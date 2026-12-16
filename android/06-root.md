@@ -2,7 +2,7 @@
 
 ## The problem — and why it's harder than it sounds
 
-File 01 said the sandbox *is* the Linux UID boundary. The way through a boundary like that
+[File 01](01-the-android-platform.md) said the sandbox *is* the Linux UID boundary. The way through a boundary like that
 has been the same on Unix since the 1970s: become the one user the boundary doesn't apply to
 — **root**, UID 0. So "rooting" an Android phone means arranging for a process to run as, or
 escalate to, UID 0.
@@ -10,7 +10,7 @@ escalate to, UID 0.
 But files 04 and 05 made that awkward. Running privileged code system-wide means a boot that
 will launch it, and the obvious way to install `su` — writing it into the system partition —
 is blocked twice over on a modern device: the system partition is mounted read-only, and
-**dm-verity** (file 05) detects any change to it at read time, so the device breaks. So the
+**dm-verity** ([file 05](05-the-boot-chain-and-verified-boot.md)) detects any change to it at read time, so the device breaks. So the
 interesting question isn't "what is root" — it's *how do you hold root without tripping
 Verified Boot*. The answer is the central idea of this chapter: **systemless** root.
 
@@ -18,7 +18,7 @@ Verified Boot*. The answer is the central idea of this chapter: **systemless** r
 
 Strip the mystique. **Root is a UID, not a mode.** A rooted device is one where a path exists
 for a chosen process to run as UID 0, which the kernel's discretionary checks don't constrain
-— UID 0 can read any UID's files, including every app's `/data/data` (file 01).
+— UID 0 can read any UID's files, including every app's `/data/data` ([file 01](01-the-android-platform.md)).
 
 In practice "rooting" delivers two things:
 
@@ -26,7 +26,7 @@ In practice "rooting" delivers two things:
 - a **manager** app that decides which apps are allowed to call `su` and prompts you to
   approve each.
 
-One caveat that matters: on modern Android, UID 0 is not the end of it. **SELinux** (file 01)
+One caveat that matters: on modern Android, UID 0 is not the end of it. **SELinux** ([file 01](01-the-android-platform.md))
 is a mandatory layer that constrains even root, so a working root solution also has to patch
 the SELinux policy to give its root domain the latitude to act. Root that only flips the UID
 and ignores SELinux doesn't get far.
@@ -68,7 +68,7 @@ systemless:   [ boot ramdisk: magiskinit ] ──▶ sets up Magisk, patches sep
                                               (/system still pristine — verity still passes)
 ```
 
-The user-visible setup is: unlock the bootloader (file 05 — this is the step that wipes the
+The user-visible setup is: unlock the bootloader ([file 05](05-the-boot-chain-and-verified-boot.md) — this is the step that wipes the
 device and flips the state to **orange**), extract the stock boot image, let the Magisk app
 patch it, and flash the patched image back. That's the general mechanism; the exact
 per-device dance is a project runbook, not something this course prescribes.
@@ -108,10 +108,10 @@ flowchart TD
 
 Two Magisk features connect this chapter to files 04 and 09.
 
-**Zygisk** is Magisk running code inside the **Zygote** process (file 04) and the app
+**Zygisk** is Magisk running code inside the **Zygote** process ([file 04](04-zygote-and-the-process-model.md)) and the app
 processes forked from it. Recall why that's powerful: Zygote is the one parent every app
 descends from, so a Zygisk module can run inside any app. This is the root-level equivalent
-of the hooking reach that file 08's frameworks use. Note that enabling Zygisk does **not** by
+of the hooking reach that [file 08](08-dynamic-attack-instrumentation.md)'s frameworks use. Note that enabling Zygisk does **not** by
 itself hide root — it's a code-loading mechanism, not a concealment one.
 
 **The DenyList** is the concealment mechanism. It's a per-app list; for each process on it,
@@ -131,16 +131,16 @@ for the checking app — so the check comes back negative on a device that is ve
 > **Teacher's aside.** The lesson generalises past Magisk. A root check runs *as an app, on
 > the device, inside the environment root controls*. It is asking the compromised system to
 > describe itself. Whatever signals your check reads, root is positioned below you and can
-> edit what you see — hide a file, unmount a mount, hook the API you query (file 08). This is
+> edit what you see — hide a file, unmount a mount, hook the API you query ([file 08](08-dynamic-attack-instrumentation.md)). This is
 > not a flaw in one check to be fixed with a better check; it's structural. Any purely
 > on-device root detection is a speed bump, valuable only against lazy attackers. The only
 > observer root can't edit the answer for is one *below* root — the hardware — reporting to
-> someone *off* the device — a server (file 10).
+> someone *off* the device — a server ([file 10](10-hardware-backed-attestation.md)).
 
 > ⚠️ Treating the DenyList as a guarantee is the mistake. It hides Magisk's *mounts* from
 > listed apps, but it cannot change what the **hardware** says about the boot state. The
-> bootloader is still unlocked; Verified Boot still reports **orange** (file 05); and Key
-> Attestation / Play Integrity read that from below Magisk (file 10). DenyList can win the
+> bootloader is still unlocked; Verified Boot still reports **orange** ([file 05](05-the-boot-chain-and-verified-boot.md)); and Key
+> Attestation / Play Integrity read that from below Magisk ([file 10](10-hardware-backed-attestation.md)). DenyList can win the
 > on-device argument and still lose the attested one.
 
 ```mermaid

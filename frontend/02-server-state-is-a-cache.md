@@ -35,7 +35,7 @@ flowchart LR
     C -- no --> F["run queryFn, store result"]
     C -- yes, fresh --> R["return cached data"]
     C -- yes, stale --> RS["return cached data<br/>AND refetch in background"]
-    style RS fill:#ffe9a8,stroke:#b08800
+    style RS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 Three facts from the docs pin the model down:

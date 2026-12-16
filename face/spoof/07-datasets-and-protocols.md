@@ -12,7 +12,7 @@ So the protocol matters as much as the number.
 |---|---|---|---|
 | **Replay-Attack** (Idiap, 2012) | 50 subjects | print, replay | The classic. Small, old, largely saturated. Source of the HTER convention |
 | **CASIA-FASD** (2012) | 50 subjects | print, cut-photo, replay | Multiple capture qualities. Old but still used for cross-dataset pairs |
-| **MSU-MFSD** (2014) | 35 subjects | print, replay | Mobile capture |
+| **MSU-MFSD** (2015) | 35 subjects | print, replay | Mobile capture |
 | **OULU-NPU** (2017) | 55 subjects, 4950 videos | print, replay | ⭐ **Four explicit protocols** testing different generalisation axes — §7.3. Six mobile front cameras, three sessions |
 | **SiW** (2018) | 165 subjects | print, replay | Pose, illumination and expression variation |
 | **CelebA-Spoof** (2020) | 10,177 subjects, 625,537 images | print, cut paper, replay, **3D paper mask** | ⭐ Largest public. 43 attributes — 40 on live images, 3 on spoof |

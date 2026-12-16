@@ -101,7 +101,7 @@ flowchart TD
     W --> C{A's idx_scan still 0?}
     C -- yes --> X[Drop A, concurrently]
     C -- no --> F[Find the query that still uses A]
-    style C fill:#ffe9a8,stroke:#b8860b
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
     style X fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 

@@ -65,7 +65,7 @@ flowchart TD
     A --- P["<b>P</b>artition tolerance"]
     P --- C
     X["'pick any two'<br/>CA · CP · AP"]
-    style X fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The red box is the part that misleads, for a reason §6.4 makes plain: you don't get to
@@ -120,7 +120,7 @@ flowchart TD
     Q -->|yes| D{"A node can't reach the others.<br/>A request arrives."}
     D --> C["<b>Refuse or wait</b><br/>stays linearizable,<br/>gives up availability"]
     D --> A["<b>Answer with local data</b><br/>stays available,<br/>gives up linearizability"]
-    style D fill:#1e3a5f,stroke:#93c5fd,color:#fff
+    style D fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 > **Teacher's aside.** "We chose AP" or "CA system" sounds like a design decision. It

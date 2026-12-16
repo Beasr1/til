@@ -146,8 +146,10 @@ sequenceDiagram
     L-->>F: the new batch
     Note over F: append to its own .log → page cache
     F->>L: Fetch from 52 350 (so it has everything before)
-    Note over L: every in-sync replica has it:<br/>high watermark moves to 52 350
-    L-->>P: acknowledged
+    rect rgba(149, 213, 178, 0.18)
+        Note over L: every in-sync replica has it:<br/>high watermark moves to 52 350
+        L-->>P: acknowledged
+    end
     C->>L: Fetch
     L-->>C: the batch, now below the high watermark
 ```

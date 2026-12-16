@@ -2,7 +2,7 @@
 
 ## The problem with the static attack
 
-File 07's repackaging works, but it leaves a trace that file 03 catches: the modified APK is
+[File 07](07-static-attack-repackaging.md)'s repackaging works, but it leaves a trace that [file 03](03-signing-is-identity.md) catches: the modified APK is
 a different file, so it carries a different signature. Any party that checks the certificate
 can tell.
 
@@ -24,12 +24,12 @@ process, and from then on the process runs your logic at those points
 ([frida.re/docs](https://frida.re/docs/home/)). It can:
 
 - **Hook Java/Kotlin methods** through its Java bridge — replace a method's implementation,
-  change its arguments, or override its return value. (Forcing file 07's `isCompromised()` to
+  change its arguments, or override its return value. (Forcing [file 07](07-static-attack-repackaging.md)'s `isCompromised()` to
   return `false` is one line of Frida, with no file edit.)
 - **Hook native functions** in `.so` libraries through its `Interceptor` API —
   run code on entry and exit, read and change registers and arguments.
 
-So Frida reaches both the DEX/ART side and the native side of file 02's APK.
+So Frida reaches both the DEX/ART side and the native side of [file 02](02-from-source-to-running-app.md)'s APK.
 
 ### The piece that runs your script: GumJS
 
@@ -49,7 +49,7 @@ prerequisites — and they map straight onto the static/dynamic split.
 | What it is | A daemon running **on the device** | A shared library **embedded in the app** |
 | How it injects | Attaches to a running process (on Android, via `ptrace`-style injection) | The app loads it itself at startup, like any `.so` |
 | Needs root? | **Yes** — injecting into another app's process requires it | **No** — it's inside the app already |
-| Needs the APK modified? | No — the APK stays genuine | **Yes** — you repackaged the app to add the library (file 07), so it's re-signed |
+| Needs the APK modified? | No — the APK stays genuine | **Yes** — you repackaged the app to add the library ([file 07](07-static-attack-repackaging.md)), so it's re-signed |
 | Default endpoint | frida-core over TCP on **`localhost:27042`** | listen mode on **`127.0.0.1:27042`** |
 
 ([frida.re/docs/modes](https://frida.re/docs/modes/), [frida.re/docs/gadget](https://frida.re/docs/gadget/).)
@@ -57,10 +57,10 @@ prerequisites — and they map straight onto the static/dynamic split.
 > **Teacher's aside.** Look at the "needs root" and "needs APK modified" rows together. You
 > cannot escape the two-class model *even inside a single tool*. `frida-server` is pure
 > **dynamic**: the file stays clean, but you paid with **root** (and therefore an unlocked
-> bootloader, file 05). `frida-gadget` avoids root, but only by **statically** repackaging
-> the app to embed the library — which re-signs it (file 03) and makes it a modified file
+> bootloader, [file 05](05-the-boot-chain-and-verified-boot.md)). `frida-gadget` avoids root, but only by **statically** repackaging
+> the app to embed the library — which re-signs it ([file 03](03-signing-is-identity.md)) and makes it a modified file
 > again. Clean file *or* clean device — you don't get both. That dilemma is the attacker's,
-> and file 10 is built to make them pay for it on whichever side they chose.
+> and [file 10](10-hardware-backed-attestation.md) is built to make them pay for it on whichever side they chose.
 
 ```mermaid
 flowchart TD
@@ -86,16 +86,16 @@ as version-dependent.
 
 Frida is a scalpel you hold in your hand during a session. The **Xposed** family is a
 framework you *install*, and it hooks persistently and system-wide — because it works at the
-**Zygote** chokepoint (file 04).
+**Zygote** chokepoint ([file 04](04-zygote-and-the-process-model.md)).
 
 The original **Xposed** (by rovo89) replaced `app_process` — the executable that *is* Zygote
 — with a modified version that loaded a hook bridge into Zygote at boot. Since every app is
-forked from Zygote (file 04), every app inherited the hooks. Modules registered hooks on
+forked from Zygote ([file 04](04-zygote-and-the-process-model.md)), every app inherited the hooks. Modules registered hooks on
 specific methods, and the framework applied them to all apps. Original Xposed stopped keeping
 pace with newer Android versions.
 
 **LSPosed** is the modern, ART-only reimplementation. It runs as a **Riru** or **Zygisk**
-module — so it needs Magisk/root (file 06) — and uses an ART hooking engine (**LSPlant**) to
+module — so it needs Magisk/root ([file 06](06-root.md)) — and uses an ART hooking engine (**LSPlant**) to
 rewrite method entry points
 ([LSPosed](https://github.com/LSPosed/LSPosed); the OWASP MASTG describes it as "an extended
 version of Zygote that exports APIs for running Java code when a new process is started"
@@ -137,7 +137,7 @@ How it works:
 
 - You start the Shizuku service once, with **root** or — without root — by running it over
   **ADB** (Android 11+ can do this on-device via wireless debugging). With root it runs as
-  **UID 0**; via ADB it runs as the **shell** identity, **UID 2000** (file 01).
+  **UID 0**; via ADB it runs as the **shell** identity, **UID 2000** ([file 01](01-the-android-platform.md)).
 - An app then makes its privileged request to Shizuku over **Binder** (Android's IPC). Shizuku
   relays it to the system server. Because Binder tells the system server the *caller's* UID,
   and the caller is now Shizuku, the operation runs with Shizuku's privileges, not the app's.
@@ -164,16 +164,16 @@ The three tools, classified by what they actually do:
 ## 8.4 Why dynamic attacks matter to the defender
 
 The reason this chapter sits where it does: dynamic instrumentation **defeats every on-disk
-defence by construction.** A signature check (file 03), a DEX checksum, a "has my file been
+defence by construction.** A signature check ([file 03](03-signing-is-identity.md)), a DEX checksum, a "has my file been
 modified" self-test — all of them pass, because the file genuinely hasn't been modified. The
 lie is in memory, installed after loading.
 
 And the hook can target the *defence itself*. A root check, a Frida-detector, an integrity
 test — each is a method in the app, and a method is exactly what Frida and LSPosed exist to
-rewrite. This is why file 09 is honest that on-device detection is an arms race: the detector
+rewrite. This is why [file 09](09-defences-and-the-arms-race.md) is honest that on-device detection is an arms race: the detector
 runs in the same process as the thing instrumenting it, below which the attacker sits. The
 only prerequisite the attacker still can't wish away is the one underneath it all — root, and
-therefore an unlocked bootloader — which is what file 10 reports from hardware the hooks can't
+therefore an unlocked bootloader — which is what [file 10](10-hardware-backed-attestation.md) reports from hardware the hooks can't
 reach.
 
 ```mermaid
@@ -197,13 +197,13 @@ flowchart TD
    one needs that the other doesn't, and classify each as more "static" or more "dynamic" in
    the course's sense.
 3. Why does hooking via LSPosed reach *every* app on the device while a given Frida session
-   typically affects only one process? Answer in terms of file 04.
+   typically affects only one process? Answer in terms of [file 04](04-zygote-and-the-process-model.md).
 4. A detector scans for an open TCP port 27042 and concludes "no Frida present". Give two
    different reasons this conclusion is unsafe.
 5. A colleague says "we should block Shizuku — it's a hooking tool like Frida". Correct the
    category error: what does Shizuku actually do, and what can it *not* do that Frida can?
 6. Shizuku started over ADB runs as UID 2000, not UID 0. Give one concrete thing it therefore
-   cannot do that a root-started Shizuku could, tying back to file 01.
+   cannot do that a root-started Shizuku could, tying back to [file 01](01-the-android-platform.md).
 7. Stand back: dynamic instrumentation beats every on-disk integrity check, yet it still has
    one hard prerequisite on most devices. Name it, trace it back through two earlier chapters,
-   and say why that's the thread file 10 pulls on.
+   and say why that's the thread [file 10](10-hardware-backed-attestation.md) pulls on.

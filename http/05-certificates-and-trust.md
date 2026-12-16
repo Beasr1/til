@@ -1,5 +1,7 @@
 # 5. Certificates, and where trust actually comes from
 
+Assumes [file 01](01-foundations.md#tls-in-one-page): what a TLS handshake does.
+
 ## The problem
 
 Two strangers can agree a shared secret over a wire anyone is reading, and from
@@ -73,8 +75,8 @@ flowchart TD
     C -->|yes| D{3. Does a chain reach<br/>a root I already trust?}
     D -->|no| D1[signed by<br/>unknown authority]
     D -->|yes| E[Trusted]
-    style D fill:#b45309,color:#fff
-    style D1 fill:#7f1d1d,color:#fff
+    style D fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style D1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 ### Question 1 — does it hold the private key?
@@ -200,9 +202,10 @@ var certFiles = []string{
 It tries each in turn and uses the first that exists. The comments are a list of
 Linux distributions, which tells you exactly what kind of thing this is: not a
 standard, but an accumulated catalogue of where various operating systems happen
-to put the file. Two environment variables override it — `SSL_CERT_FILE` for a
-single file and `SSL_CERT_DIR` for a directory — a convention Go inherited from
-OpenSSL.
+to put the file. Two environment variables override the search — `SSL_CERT_FILE`
+replaces this list of files, and `SSL_CERT_DIR` replaces a second list, of
+directories (`/etc/ssl/certs` and `/etc/pki/tls/certs` on Linux), every file of which
+Go also reads — a convention Go inherited from OpenSSL.
 
 Every TLS library has its own version of this list. That is why the same
 certificate can be trusted by one program and rejected by another on the same
@@ -272,11 +275,26 @@ Two ways to possess it, with a real trade-off:
 | Approach | Gets you | Costs you |
 |---|---|---|
 | Append the private root into the bundle you ship | Nothing to configure at runtime; one artefact | Rebuilding when the root rotates |
-| Mount the root and point `SSL_CERT_FILE` at it | Rotation without a rebuild | A runtime dependency that can be misconfigured, and the file you name replaces the list, so it must contain the public roots too if you still need them |
+| Mount the root and point `SSL_CERT_FILE` at it | Rotation without a rebuild | A runtime dependency that can be misconfigured, and how much the file you name replaces depends on the library and the image, so make it contain the public roots too if you still need them |
 
-The second one has a sharp edge worth repeating: `SSL_CERT_FILE` names *the* file,
-not an additional file. Point it at a single private root and you have just
-stopped trusting every public CA.
+The second one has an edge, though not where people expect. `SSL_CERT_FILE` names
+*the* file, not an additional file: Go uses it in place of its `certFiles` list. But
+on Linux Go then reads every file in `/etc/ssl/certs` and `/etc/pki/tls/certs` as
+well, unless `SSL_CERT_DIR` names other directories, and OpenSSL likewise still
+searches its default directory. On a Debian or Alpine image the public roots live in
+`/etc/ssl/certs`, so they stay trusted. Measured with a Go 1.26 program counting
+its system roots, and `openssl verify` (3.5.7) on ISRG Root X1:
+
+| Image | Normally | `SSL_CERT_FILE` = one private root | … and `SSL_CERT_DIR=/nonexistent` |
+|---|---|---|---|
+| Debian (`nginx:stable`) | 148 roots | 149; public roots still trusted, `openssl verify` OK | 1; public roots gone, `openssl verify` fails |
+| `alpine:3.21` | 121 roots | 122; public roots still trusted | 1; public roots gone |
+
+So pointing it at a single private root works on those images by accident: it
+leans on a directory you never named. On an image without that directory, or with
+`SSL_CERT_DIR` set for some other reason, you have just stopped trusting every
+public CA. Other languages' TLS stacks make their own choices here; test the one
+you ship.
 
 ## Why "skip verification" is not a fix
 
@@ -318,6 +336,10 @@ the switch is refused.
    about the image changed. Why is the long delay the expected behaviour rather
    than a coincidence?
 
-6. You need to trust one private root *and* keep trusting public CAs. Explain why
-   setting `SSL_CERT_FILE` to the private root alone is worse than doing nothing,
-   and give two ways to get what you wanted.
+6. You need to trust one private root *and* keep trusting public CAs. A colleague
+   sets `SSL_CERT_FILE` to the private root alone, tests a Go service on a Debian
+   image, and everything works. Why does it work there, what change would silently
+   break public HTTPS, and what are two ways to get what you wanted that don't depend
+   on luck?
+
+(Answers in [`11-exercises.md`](11-exercises.md).)

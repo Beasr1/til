@@ -42,9 +42,9 @@ with its defaults (Go 1.24.4, Node 26, CPython 3, run locally):
 ```
 input:          {"z":1,"a":"<b>Tom & Jerry</b>","name":"Zoë","amount":1.0,"big":12345678901234567890}
 
-Go Marshal:     {"a":"<b>Tom & Jerry</b>","amount":1,"big":12345678901234567000,"name":"Zoë","z":1}
+Go Marshal:     {"a":"\u003cb\u003eTom \u0026 Jerry\u003c/b\u003e","amount":1,"big":12345678901234567000,"name":"Zoë","z":1}
 JSON.stringify: {"z":1,"a":"<b>Tom & Jerry</b>","name":"Zoë","amount":1,"big":12345678901234567000}
-json.dumps:     {"z": 1, "a": "<b>Tom & Jerry</b>", "name": "Zoë", "amount": 1.0, "big": 12345678901234567890}
+json.dumps:     {"z": 1, "a": "<b>Tom & Jerry</b>", "name": "Zo\u00eb", "amount": 1.0, "big": 12345678901234567890}
 ```
 
 Three libraries, three different byte strings, every one of them correct JSON for the same
@@ -53,8 +53,8 @@ data. Each difference is a documented default:
 | Trap | Go `encoding/json` | JS `JSON.stringify` | Python `json.dumps` (defaults) |
 |---|---|---|---|
 | **Object key order** | Map keys sorted ("The map keys are sorted"). Struct fields came out in declaration order in my test; the docs don't promise it | The `Object.keys()` order: integer-like keys ascending, then the rest in insertion order. `{b, 2, a, 1}` → `{"1","2","b","a"}` | Insertion order ("encoders and decoders preserve input and output order by default"); `sort_keys=False` |
-| **HTML characters** `< > &` | Escaped to `< > &` (also U+2028, U+2029). Off with `Encoder.SetEscapeHTML(false)` | Emitted as-is | Emitted as-is |
-| **Non-ASCII** (`ë`) | Emitted as UTF-8 | Emitted as UTF-8 | Escaped to `ë`: `ensure_ascii=True` is the default |
+| **HTML characters** `< > &` | Escaped to `\u003c \u003e \u0026` (also U+2028, U+2029). Off with `Encoder.SetEscapeHTML(false)` | Emitted as-is | Emitted as-is |
+| **Non-ASCII** (`ë`) | Emitted as UTF-8 | Emitted as UTF-8 | Escaped to `\u00eb`: `ensure_ascii=True` is the default |
 | **Whitespace** | None | None | `", "` and `": "` — separators default to those when `indent` is `None` |
 | **`1.0`** | `1` (decoded to `float64`) | `1` (a JS number) | `1.0` (stays a Python `float`) |
 | **Integers above 2⁵³** | Rounded: generic decoding gives `float64` unless you use `Decoder.UseNumber` | Rounded: every JS number is a double | Exact: Python `int` is arbitrary precision |

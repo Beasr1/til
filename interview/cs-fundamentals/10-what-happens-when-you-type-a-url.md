@@ -100,7 +100,10 @@ example.com.   elliott.ns.cloudflare.com (authoritative)
 The root and `.com` servers don't know the answer; they **refer** you one level down. Only
 the last server, the **authoritative** one, knows it. Note the TTLs: the delegation to
 Cloudflare's name servers is cached for 172,800 seconds (two days), the address itself for
-only 300 seconds.
+only 300 seconds. The trace above trims the delegation's TTL; ask a `.com` server directly
+to see it — `dig +tcp +norecurse @a.gtld-servers.net example.com NS` printed `172800` on
+2026-12-17. (`+tcp` because some networks intercept DNS over UDP and answer from a cache,
+with a TTL that's already counting down.)
 
 RFC 1034 names the two ways of asking ([§2.2](https://www.rfc-editor.org/rfc/rfc1034.html#section-2.2)):
 "'recursive', in which the first server pursues the query for the client at another

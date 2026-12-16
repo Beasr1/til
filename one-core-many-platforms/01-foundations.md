@@ -153,7 +153,7 @@ flowchart TB
     R --> F[Flow<br/>pure state machine]
     F --> C[Core<br/>protocol, crypto, data]
     R -->|ports| D[Device adapters<br/>camera, NFC, network, clock]
-    style F fill:#f9d77e,stroke:#333
+    style F fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 | Term | Meaning |

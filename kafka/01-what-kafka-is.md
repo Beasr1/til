@@ -89,7 +89,7 @@ flowchart LR
     end
     T --> G1[group: search-indexer<br/>commits its own offsets]
     T --> G2[group: notifier<br/>commits its own offsets]
-    style T fill:#e8f0fe,stroke:#1a73e8
+    style T fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 ## How long events are kept

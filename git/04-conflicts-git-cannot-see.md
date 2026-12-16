@@ -82,7 +82,7 @@ The nastiest of the three, because the failure mode is **silence in production t
 The branch bumped every changed artifact by one minor — capi `0.22.0 → 0.23.0`, and so on
 for seven SDKs. Meanwhile master had *released* those exact numbers for its own work.
 
-After the rebase, the manifests said `0.22.0`… and the release lock said `0.22.0`. The
+After the rebase, the manifests said `0.23.0`… and the release lock said `0.23.0`. The
 repo's CI publishes an artifact only when its version differs from the lock, so:
 
 ```sh

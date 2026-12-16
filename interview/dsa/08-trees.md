@@ -40,7 +40,7 @@ height of the tree = 2 edges on the longest root-to-leaf path
 | **Degenerate** | every node has one child: a linked list in disguise, height n − 1 |
 
 Height decides almost every complexity in this chapter. Balanced, it's about log₂ n (20 for a
-million nodes). Degenerate, it's n.
+million nodes). Degenerate, it's n − 1, which is O(n).
 
 ## 8.2 Depth-first: ask your children
 

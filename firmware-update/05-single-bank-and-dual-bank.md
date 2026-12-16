@@ -53,14 +53,14 @@ Between step 1 and the end of step 2 the device holds no runnable program. A pow
 pulled cable, a host that crashes, a bad image — all of them land in the same place.
 
 What survives that window is a separate bootloader, unwritable through this path
-(chapter 4). It is why the failure is "the device does not do its job" rather than "the
+([chapter 4](04-dfuse-and-the-memory-map.md)). It is why the failure is "the device does not do its job" rather than "the
 device is gone". It is not a small distinction, but it is not a fallback either: the
 bootloader can accept a new image, and it has no idea what the old one was.
 
 ## So the host has to be the second bank
 
 If the device cannot keep a copy of the old image, someone has to, and the only candidate
-is the host. That is what `DFU_UPLOAD` is for, and it is the reason chapter 3 called upload
+is the host. That is what `DFU_UPLOAD` is for, and it is the reason [chapter 3](03-the-dfu-state-machine.md) called upload
 the quietly important half of the protocol.
 
 The shape of a safe single-bank update, then:
@@ -111,7 +111,7 @@ failed. The user interface may well keep showing a progress bar, but the cancel 
 should be gone, because there is no longer an answer it could give that would be true.
 
 This matters more than it sounds because the wait to enter the bootloader can be long
-(chapter 2: seconds, variable). A cancel arriving during that wait is perfectly legitimate
+([chapter 2](02-getting-into-a-programmable-state.md): seconds, variable). A cancel arriving during that wait is perfectly legitimate
 and must be honoured; the same cancel arriving forty milliseconds later must not be. Check
 for it immediately before committing, not only when the operation began.
 
@@ -137,7 +137,7 @@ flowchart TD
 
 ### Verify by reading back, not by reading a status word
 
-Chapter 4 supplied the reason: at least one widely deployed bootloader returns a clean
+[Chapter 4](04-dfuse-and-the-memory-map.md) supplied the reason: at least one widely deployed bootloader returns a clean
 status for a write to a write-protected sector and does nothing. A protocol-level success
 means the device accepted the request. It does not mean the flash changed.
 
@@ -234,7 +234,7 @@ and much cheaper thing to enforce.
 3. Where exactly is the commit point, and what should a cancel request do on each side of
    it? Explain why checking for cancellation when the operation *starts* is not enough.
 4. The write reports success at every step and the device is running the old firmware
-   afterwards. Which specific protocol behaviour from chapter 4 explains this, and which
+   afterwards. Which specific protocol behaviour from [chapter 4](04-dfuse-and-the-memory-map.md) explains this, and which
    step of the safe sequence would have caught it?
 5. A rollback fails after a failed write. Argue for which of the two errors the user should
    be shown, and what should happen to the other one.

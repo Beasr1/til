@@ -52,7 +52,7 @@ flowchart LR
     p --> gate{"Publish reads<br/>the latest whole run"}
     gate -->|"passed, as the suite stands"| served["revision 8 served"]
     served -->|"an upstream changes"| again["the same tests,<br/>on the published one"]
-    style gate fill:#2a9d8f,color:#fff
+    style gate fill:#264653,stroke:#8ecae6,color:#fff
 ```
 
 ## 13.1 Mocked or live

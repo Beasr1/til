@@ -178,7 +178,7 @@ is worth writing that chain down, because each link is a place someone can be wr
 | Was it the image we meant? | Does it match a hash we published out of band? | A signed manifest listing image hashes — the signature you could not put in the container, put beside it |
 | Who may trigger an update? | Is this caller allowed to flash this device? | Authorisation at the API, and a server-side policy that can be turned off centrally |
 | What is doing the flashing? | Is the updater on this machine the one we shipped? | Sign the updater binary; verify it before invoking it |
-| Which device is it allowed to flash? | Have we pinned the target? | Match on the device's own serial number (chapter 2), refuse when ambiguous |
+| Which device is it allowed to flash? | Have we pinned the target? | Match on the device's own serial number ([chapter 2](02-getting-into-a-programmable-state.md)), refuse when ambiguous |
 
 Note the second row in particular. If the container format cannot hold a signature, you are
 not obliged to abandon signing — you are obliged to move it. A detached signature over a

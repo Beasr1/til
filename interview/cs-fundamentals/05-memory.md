@@ -127,7 +127,7 @@ flowchart LR
     WALK --> P{"PTE present?"}
     P -->|yes| FILL["cache it in the TLB"] --> PA
     P -->|no| PF["<b>page fault</b><br/>trap into the kernel"]
-    style PF fill:#6a040f,stroke:#ffba08,color:#fff
+    style PF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
     style PA fill:#2d6a4f,stroke:#95d5b2,color:#fff
 ```
 

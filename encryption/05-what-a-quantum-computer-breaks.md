@@ -119,7 +119,10 @@ quantum computer when they collect the traffic. They need it when they decrypt i
 
 IR 8547 frames the timing as **Mosca's theorem**: if X is the number of years the data must
 stay secret, Y the years your migration takes, and Z the years until a CRQC, then you must start
-before X + Y exceeds Z (§3). Plug in identity data: a face image, a passport scan, a national ID
+before X + Y exceeds Z (§3). Mosca's own version ([ePrint 2015/1075](https://eprint.iacr.org/2015/1075))
+is a test rather than a deadline, and he doesn't call it a theorem: if X + Y > Z, "we have a
+serious problem today", where his Z counts "a quantum computer, or some other method". Plug in
+identity data: a face image, a passport scan, a national ID
 number, a date of birth. None of it expires. A biometric can't be rotated. X is the rest of the
 person's life. Whatever Z is, X + Y is bigger.
 
@@ -133,7 +136,7 @@ flowchart LR
     T0["<b>Today</b><br/>attacker records<br/>the TLS session"] --> T1["Years pass;<br/>a CRQC exists"]
     T1 --> T2["Shor on the recorded<br/>key exchange<br/>→ session keys"]
     T2 --> T3["Decrypt the<br/>recorded traffic"]
-    style T0 fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style T0 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 The red box is the point: the attack's first step happens now, against today's key exchange.

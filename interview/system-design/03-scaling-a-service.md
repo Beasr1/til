@@ -181,7 +181,7 @@ flowchart LR
     A2 --> DB
     AN --> DB
     DB --> X["<b>50 instances × 20 pooled connections<br/>= 1,000 connections</b>"]
-    style X fill:#7f1d1d,stroke:#fca5a5,color:#fff
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 - **Database connections.** Each instance keeps a connection pool. Fifty instances with

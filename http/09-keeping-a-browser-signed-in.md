@@ -271,8 +271,10 @@ sequenceDiagram
     participant A as API
     B->>F: sign in
     F->>A: sign in, receive access and refresh tokens
-    Note over F: keeps both tokens
-    F->>B: Set-Cookie: __Host-session, HttpOnly, Secure, SameSite=Strict
+    rect rgba(149, 213, 178, 0.18)
+        Note over F: keeps both tokens
+        F->>B: Set-Cookie: __Host-session, HttpOnly, Secure, SameSite=Strict
+    end
     B->>F: GET /data, with the cookie
     F->>A: GET /data, Authorization: Bearer (access token)
     A->>F: 200

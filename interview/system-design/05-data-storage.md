@@ -166,7 +166,7 @@ The machinery around that, all from the Dynamo paper, is vocabulary interviewers
 
 > ⚠️ R + W > N is not linearizability. With sloppy quorums the "overlap" can be on stand-in
 > nodes; concurrent writes still need resolving. Abadi notes these systems "cannot achieve
-> full consistency as defined by Gilbert and Lynch, even if R + W > N" (file 06 §6.6).
+> full consistency as defined by Gilbert and Lynch, even if R + W > N" ([file 06 §6.6](06-consistency-and-cap.md#66-pacelc-the-trade-off-you-make-every-day)).
 
 ## 5.4 Sharding: when one leader isn't enough
 

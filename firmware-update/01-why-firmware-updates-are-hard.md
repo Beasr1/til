@@ -44,7 +44,7 @@ the duration — and then, memorably:
 >
 > — USB DFU 1.1, §2 Overview
 
-The same section adds the constraint that shapes everything in chapter 2:
+The same section adds the constraint that shapes everything in [chapter 2](02-getting-into-a-programmable-state.md):
 
 > a device that supports DFU is not capable of changing its mode of operation on its own
 > volition. External (human or host operating system) intervention is required.

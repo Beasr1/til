@@ -2,7 +2,7 @@
 
 ## The problem
 
-Chapter 7 ends with a decision: if the bootloader will not ask for WinUSB itself, you ship a
+[Chapter 7](07-the-windows-driver-problem.md) ends with a decision: if the bootloader will not ask for WinUSB itself, you ship a
 **driver package**. That sounds like shipping a text file. It isn't. A package is a text file
 plus a binary file that has to be generated from it, by a tool that lives in a kit most build
 machines don't have, signed by a second tool, and regenerated every time a single byte of the
@@ -158,7 +158,7 @@ USB Identifiers*):
 | `USB\VID_v(4)&PID_d(4)&MI_z(2)` | plus `bInterfaceNumber` | one interface of a composite device |
 | `USB\CLASS_c(2)&SUBCLASS_s(2)&PROT_p(2)`, shorter forms | the class codes | **compatible** ids: the fallback matches |
 
-This line is where chapter 7's rule *match narrowly* is applied or broken. The id is
+This line is where [chapter 7](07-the-windows-driver-problem.md)'s rule *match narrowly* is applied or broken. The id is
 `VID&PID`, not `VID` alone, and for a device whose normal and bootloader modes differ only in
 product id, that one field is the difference between binding the bootloader and taking the
 device's normal function away.
@@ -199,7 +199,7 @@ Microsoft (*Catalog Files and Digital Signatures*):
 If you've seen a release with a `SHA256SUMS` file and a `SHA256SUMS.sig` beside it, you have
 seen the idea. The signature covers the list, and the list covers the files. A catalog is that
 pattern in one binary file, in a format Windows checks itself. It is a **detached signature**
-(chapter 6) for a whole directory.
+([chapter 6](06-integrity-is-not-authenticity.md)) for a whole directory.
 
 ```
  WinUSBInstallation.cat
@@ -463,7 +463,7 @@ SignTool verify /kp /c CatalogFileName.cat AbcDriverPackage.inf
 ```
 
 `/pa` checks against "the PnP device installation signing requirements". `/kp` adds the
-kernel-mode code signing policy, which, per chapter 7, is about kernel binaries. Pick the
+kernel-mode code signing policy, which, per [chapter 7](07-the-windows-driver-problem.md), is about kernel binaries. Pick the
 policy that matches the question you're asking.
 
 ⚠️ **A verify runs against the verifying machine's trust stores.** A build agent that has the
@@ -490,7 +490,7 @@ correct, and all files referenced by the INF files are present". On success the 
 into the store, and its catalog goes to `%SystemRoot%\System32\CatRoot`.
 
 **Installing on a device** happens afterwards, when a device whose hardware id matches a Models
-line is present. It may never happen. Chapter 7's bootloader-only package sits staged and
+line is present. It may never happen. [Chapter 7](07-the-windows-driver-problem.md)'s bootloader-only package sits staged and
 unused until the device enters its bootloader.
 
 The tool for both is PnPUtil, which ships with Windows:
@@ -509,7 +509,7 @@ pnputil /delete-driver oem12.inf /uninstall
 ⚠️ **The store renames your INF.** `/delete-driver` takes `<oem#.inf>`, the *published name*
 the store gave the package, not the name you shipped. Removing your own package therefore
 starts with `/enum-drivers` to find out which `oem` number it was given. That's the practical
-side of chapter 7's *clean up your own history*.
+side of [chapter 7](07-the-windows-driver-problem.md)'s *clean up your own history*.
 
 ⚠️ **Success is not binding.** "If the driver is not the highest ranked driver on the system,
 PnPUtil will not force it onto the device." A package can stage cleanly, report success, and
@@ -533,7 +533,7 @@ flowchart TD
 
 ### Where trust comes from at staging
 
-Chapter 7 covered the outcome. A package signed with a certificate the machine does not
+[Chapter 7](07-the-windows-driver-problem.md) covered the outcome. A package signed with a certificate the machine does not
 otherwise trust stages silently only if that certificate is in the machine's **Trusted
 Publishers** store; otherwise it raises the publisher dialog. Two details from Microsoft's page
 on that store matter:
@@ -547,11 +547,11 @@ on that store matter:
   should never be followed for any driver package that is distributed outside your
   organization."
 
-That second point is where the documentation and practice part company. Chapter 7 describes
+That second point is where the documentation and practice part company. [Chapter 7](07-the-windows-driver-problem.md) describes
 shipping installers that add their own self-signed certificate to the customer's stores and
 get a silent install, and mechanically it works. Microsoft's guidance is that it shouldn't be
 done for anything distributed. The route Microsoft intends for a distributed package is the
-Dev Center signature from chapter 7. A vendor taking the cheap route is making a deliberate
+Dev Center signature from [chapter 7](07-the-windows-driver-problem.md). A vendor taking the cheap route is making a deliberate
 call against the platform owner's guidance, and that call should be written down by whoever
 makes it.
 

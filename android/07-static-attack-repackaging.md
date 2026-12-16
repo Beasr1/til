@@ -98,31 +98,31 @@ Install, and the app runs believing its environment is clean.
 
 > **Teacher's aside.** Notice what made this surgical: the shipped artifact still carried the
 > method name `isCompromised` and its exact logic as editable instructions. Nothing was
-> secret — obfuscation (file 09) would have renamed the method to `a` and made it *harder to
-> find*, but once found it's edited the same way. This is the concrete meaning of file 02's
+> secret — obfuscation ([file 09](09-defences-and-the-arms-race.md)) would have renamed the method to `a` and made it *harder to
+> find*, but once found it's edited the same way. This is the concrete meaning of [file 02](02-from-source-to-running-app.md)'s
 > claim that compiling to DEX isn't a one-way function. A control written as app code is a
 > control the attacker can read and delete, because you shipped them the code.
 
 ## 7.3 Why re-signing is unavoidable — and what that costs the attacker
 
 The moment apktool rebuilds the APK, the original signature is gone (the bytes changed, so
-file 03's v2+ whole-file hash no longer matches). The rebuilt APK is **unsigned**, and
+[file 03](03-signing-is-identity.md)'s v2+ whole-file hash no longer matches). The rebuilt APK is **unsigned**, and
 Android refuses to install an unsigned APK. So the attacker *must* re-sign — and they don't
 have your key, so they sign with their own.
 
-This is where file 03's containment bites, and it's worth stating as the balance sheet of the
+This is where [file 03](03-signing-is-identity.md)'s containment bites, and it's worth stating as the balance sheet of the
 whole static attack:
 
 | The attacker got | The attacker paid |
 |---|---|
 | A working modified app that runs the way they want | A **different signing certificate** — so it's a different app identity |
-| The on-device control removed entirely | It can't update over the real app, can't touch its data, can't claim its signature permissions (file 03) |
-| No root, no device modification needed | The new certificate won't match what a **server** expects (file 10) |
+| The on-device control removed entirely | It can't update over the real app, can't touch its data, can't claim its signature permissions ([file 03](03-signing-is-identity.md)) |
+| No root, no device modification needed | The new certificate won't match what a **server** expects ([file 10](10-hardware-backed-attestation.md)) |
 
 So for *"I want to run a cracked copy on my own phone"*, the static attack basically wins, and
 there's little the app alone can do about it. For *"I want the modified app to be accepted by
 the backend as the genuine one"*, it loses at the server — provided the server actually checks
-app identity rather than trusting the client. That gap is the entire argument for file 10.
+app identity rather than trusting the client. That gap is the entire argument for [file 10](10-hardware-backed-attestation.md).
 
 ```mermaid
 flowchart TD
@@ -137,7 +137,7 @@ flowchart TD
     style GAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
-> ⚠️ Two classic pipeline failures, both from file 03's rules. First: installing the rebuilt
+> ⚠️ Two classic pipeline failures, both from [file 03](03-signing-is-identity.md)'s rules. First: installing the rebuilt
 > APK fails with a no-certificate error — you forgot to re-sign. Second: it fails signature
 > verification after signing — you ran `zipalign` *after* `apksigner` instead of before, so
 > the alignment changed bytes the signature already covered. Build → align → sign, in that
@@ -148,14 +148,14 @@ flowchart TD
 What this chapter should change about how you think:
 
 - A control implemented purely as app logic is **readable and removable** by a static
-  attacker. Writing it in native code (file 02) raises the effort; it doesn't change the
+  attacker. Writing it in native code ([file 02](02-from-source-to-running-app.md)) raises the effort; it doesn't change the
   category.
 - The signature is what keeps the modified copy from *impersonating* the original — but only a
   party that checks the signature can benefit, and the attacker's own device won't.
 - Therefore the question a defender should ask of any anti-tamper control is not "can it be
   bypassed on the device" (yes, always, eventually) but "**does anything the attacker doesn't
-  control get to see the result**" — which is the pivot into detection (file 09) and
-  attestation (file 10).
+  control get to see the result**" — which is the pivot into detection ([file 09](09-defences-and-the-arms-race.md)) and
+  attestation ([file 10](10-hardware-backed-attestation.md)).
 
 ## Check yourself
 

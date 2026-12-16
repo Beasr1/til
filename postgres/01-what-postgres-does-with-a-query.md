@@ -224,7 +224,7 @@ Read it from the innermost node outwards. Each node feeds its parent.
 
 | Part | Meaning |
 |---|---|
-| `cost=0.42..8.45` | Planner's estimate, in arbitrary units: cost to the first row, then to the last |
+| `cost=0.29..12.97` | Planner's estimate, in arbitrary units: cost to the first row, then to the last |
 | `rows=1` (in the cost bracket) | Estimated rows this node produces |
 | `actual time=…`, `rows=1`, `loops=1` | What really happened. Multiply rows and time by `loops` for the total |
 | `Index Cond` | The condition the index itself answered: the cheap part |

@@ -8,7 +8,7 @@ number look worse than you modelled *and* the security number look better than i
 This chapter is metric-agnostic. It applies wherever a subject can re-present — liveness,
 matching, or a quality gate.
 
-## 3.1 A retry is a new sample, not a second look
+## 2.1 A retry is a new sample, not a second look
 
 The tempting model is that attempt two re-examines attempt one. It doesn't. The user moves,
 the light changes, they hold the phone differently because the app told them to. Attempt two
@@ -24,7 +24,7 @@ that conditional rate is far above the population rate.
 > failures". That measures one image judged twice. It has nothing to say about a second
 > capture by a struggling user, and it will be optimistic by a wide margin.
 
-## 3.2 Abandonment is a loss your model never sees
+## 2.2 Abandonment is a loss your model never sees
 
 Some users who fail simply leave. They appear in no score distribution, no error rate, and
 no confusion matrix — the system never got a second capture to judge.
@@ -70,7 +70,7 @@ flowchart TD
 > immediately, your effective allowance is much closer to one attempt than three, and the
 > way to find out is to measure the funnel rather than reason about the policy.
 
-## 3.3 The same retries are a gift to an attacker
+## 2.3 The same retries are a gift to an attacker
 
 Flip the sign. An attacker is not discouraged by failure and does not abandon. Every retry is
 another **independent draw**, and they need exactly one success.
@@ -94,7 +94,7 @@ attempts is thirty seconds of work.
 **The per-attempt error rate is not the system's error rate.** With unbounded retries the
 system's true APCER approaches 100% for any `p > 0`; the only question is how long it takes.
 
-## 3.4 Abstention becomes an attack surface
+## 2.4 Abstention becomes an attack surface
 
 A detector that cannot judge a sample should **abstain** rather than count as a vote against
 it — otherwise every outage becomes a wave of rejections of genuine users. That principle is
@@ -132,7 +132,7 @@ flowchart TD
     style STOP fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
-## 3.5 What to actually do
+## 2.5 What to actually do
 
 | Control | Why it works |
 |---|---|
@@ -154,7 +154,7 @@ little, because the new question wasn't answerable in advance.
 > messages — see [`spoof/09` §9.4](spoof/09-deploying-it.md) — but it is easier to miss
 > here, because the escalation is a *feature* designed to help genuine users.
 
-## 3.6 Measuring it
+## 2.6 Measuring it
 
 None of the above is visible in a per-capture evaluation. What to instrument:
 

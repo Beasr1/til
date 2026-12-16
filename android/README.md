@@ -31,13 +31,13 @@ Hold those two words. Almost every term that follows slots under one of them:
 
 | | Attacks | The defence that answers it |
 |---|---|---|
-| **Static** | decompile → edit → rebuild → re-sign (file 07) | signature = identity, DEX checksums (files 03, 09) |
-| **Dynamic** | Frida, Xposed/LSPosed (file 08) | instrumentation detection (file 09) |
-| **Both, from below** | root gives either one more power (file 06) | root detection, and ultimately attestation (files 09, 10) |
+| **Static** | decompile → edit → rebuild → re-sign ([file 07](07-static-attack-repackaging.md)) | signature = identity, DEX checksums (files 03, 09) |
+| **Dynamic** | Frida, Xposed/LSPosed ([file 08](08-dynamic-attack-instrumentation.md)) | instrumentation detection ([file 09](09-defences-and-the-arms-race.md)) |
+| **Both, from below** | root gives either one more power ([file 06](06-root.md)) | root detection, and ultimately attestation (files 09, 10) |
 
 And the sting the whole course builds towards: **on a device the attacker fully controls,
 every on-device defence is bypassable.** The only thing that survives is a statement made by
-hardware the attacker can't rewrite and checked by a server they don't own (file 10).
+hardware the attacker can't rewrite and checked by a server they don't own ([file 10](10-hardware-backed-attestation.md)).
 
 ## The primary sources
 
@@ -52,7 +52,7 @@ say", this is which.
 | **Frida** — [frida.re/docs](https://frida.re/docs/home/) | `frida-server` vs `frida-gadget`, GumJS, hooking |
 | **LSPosed / Xposed** — [github.com/LSPosed](https://github.com/LSPosed/LSPosed) | Runtime method hooking on ART |
 | **Shizuku** — [github.com/RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku) | The privileged-process + Binder bridge |
-| **Key attestation verifier** — [github.com/android/keyattestation](https://github.com/android/keyattestation) | Google's own Kotlin verifier. Cited by `file:line` in file 11 for what the checks actually are, and what its defaults don't check |
+| **Key attestation verifier** — [github.com/android/keyattestation](https://github.com/android/keyattestation) | Google's own Kotlin verifier. Cited by `file:line` in [file 11](11-key-attestation-in-depth.md) for what the checks actually are, and what its defaults don't check |
 | **apktool / smali / jadx** | [apktool](https://apktool.org), [smali/baksmali](https://github.com/JesusFreke/smali), [jadx](https://github.com/skylot/jadx) — the repackaging pipeline |
 
 AOSP and the developer docs are free and authoritative. The tools are open source; their
@@ -97,7 +97,7 @@ READMEs and docs are the reference, not the forum posts that mirror them.
 
 | You want | Read |
 |---|---|
-| The whole model in twenty minutes | the summary below, then file 03 |
+| The whole model in twenty minutes | the summary below, then [file 03](03-signing-is-identity.md) |
 | To understand why "just check if the device is rooted" fails | 6, then 9 |
 | To understand a repackaging finding ("the app can be rebuilt and bypassed") | 3, then 7 |
 | To know what a Frida hook can and can't do | 4, then 8 |

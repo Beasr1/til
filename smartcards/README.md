@@ -92,9 +92,9 @@ Reference, not reading:
 A smart card is a tamper-resistant computer that will *use* a secret without ever
 revealing it — that property, not storage, is the whole reason the format exists. On
 power-up it emits an **ATR** describing its capabilities, including which transmission
-protocol it speaks: **T=1** returns data and a status together, while **T=0** cannot, and
-instead answers `61 XX` ("come and fetch it") or `6C XX` ("wrong length, use this"), which
-software that assumes T=1 misreads as failure. Thereafter every exchange is an **APDU** —
+protocol it speaks: **T=1** sends and receives data in one exchange, while **T=0** moves data
+one way per exchange, and instead answers `61 XX` ("come and fetch it") or `6C XX` ("wrong
+length, use this"), which software that assumes T=1 misreads as failure. Thereafter every exchange is an **APDU** —
 `CLA INS P1 P2` plus optional data and an expected length — answered by two status bytes,
 most of which describe the card's *current state* rather than a permanent property, so the
 same command can fail and then succeed. Cards organise their contents either as an ISO

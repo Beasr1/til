@@ -144,7 +144,7 @@ There are several layers of timeout, and they compose:
 | Whole request | A context deadline on the request (`NewRequestWithContext`) | The same, and it can come from the caller |
 | Connect | `net.Dialer.Timeout` | TCP connect only |
 | TLS | `Transport.TLSHandshakeTimeout` | Handshake only |
-| Headers | `Transport.ResponseHeaderTimeout` | Waiting for the first response byte after sending |
+| Headers | `Transport.ResponseHeaderTimeout` | Waiting for the response headers once the request, body included, is fully written |
 
 The most important choice is which **context** the request uses. A client helper that
 does `context.WithTimeout(context.Background(), timeout)` internally has a timeout, but

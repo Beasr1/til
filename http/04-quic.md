@@ -1,5 +1,8 @@
 # 4. QUIC: a transport built on UDP
 
+Assumes [file 02](02-versions-and-framing.md): HTTP/2's streams and how they end; and
+[file 03](03-alpn-and-negotiation.md): ALPN.
+
 ## The problem
 
 HTTP/2 fixed HTTP's own queueing problem by giving responses stream ids, and
@@ -223,10 +226,12 @@ sequenceDiagram
     C->>S: ACK + ClientHello
     S->>C: ServerHello … Finished
     C->>S: Finished + GET /
-    Note over C,S: QUIC
-    C->>S: Initial: ClientHello
-    S->>C: Initial: ServerHello, Handshake: … Finished
-    C->>S: Handshake: Finished + 1-RTT: GET /
+    rect rgba(149, 213, 178, 0.18)
+        Note over C,S: QUIC
+        C->>S: Initial: ClientHello
+        S->>C: Initial: ServerHello, Handshake: … Finished
+        C->>S: Handshake: Finished + 1-RTT: GET /
+    end
 ```
 
 RFC 9000 §7 states the design goal as "a combined cryptographic and transport
@@ -384,8 +389,10 @@ sequenceDiagram
     Note over C: Wi-Fi drops, mobile data<br/>gives address B
     C->>S: from B: 1-RTT packet (conn ID y), non-probing
     Note over S: same connection, new address.<br/>Limit sending to B until validated
-    S->>C: to B: PATH_CHALLENGE
-    C->>S: from B: PATH_RESPONSE
+    rect rgba(149, 213, 178, 0.18)
+        S->>C: to B: PATH_CHALLENGE
+        C->>S: from B: PATH_RESPONSE
+    end
     Note over S: B validated. Reset congestion<br/>state for the new path
     S->>C: to B: data continues on the same streams
 ```
@@ -733,3 +740,5 @@ Two practical points about getting an HTTP/3 connection at all:
    stream or to datagrams, and justify each: the call's signalling (join, leave,
    mute), audio frames, video keyframes, video delta frames, and a chat message.
    For the video, argue both sides.
+
+(Answers in [`11-exercises.md`](11-exercises.md).)

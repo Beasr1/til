@@ -34,7 +34,8 @@ every module that depends on it.
 
 Locally, the default `GOTOOLCHAIN=auto` means a Go 1.24 installation that meets a module
 requiring 1.25 downloads a newer toolchain and switches to it, printing something like
-"requires go >= 1.25; switching to go 1.25.x". The build works.
+"requires go >= 1.25.0; switching to go1.26.9" (which release it picks depends on the
+command and on what's current). The build works.
 
 The official `golang` Docker images switch that off. Their Dockerfile template:
 

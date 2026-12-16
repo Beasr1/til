@@ -217,8 +217,14 @@ SELECT phase, blocks_done, blocks_total,
 | Drop an index | `DROP INDEX CONCURRENTLY` | Plain `DROP INDEX` takes `ACCESS EXCLUSIVE` |
 | Change a column's type | Add a new column, backfill in batches, switch reads, drop the old one | An in-place type change usually rewrites the table under `ACCESS EXCLUSIVE` |
 
-Each of these still takes an `ACCESS EXCLUSIVE` lock briefly in most cases, so
-`lock_timeout` still applies.
+Most of these still take a brief `ACCESS EXCLUSIVE` lock: `ADD COLUMN`, `DROP COLUMN`, and
+adding a `NOT VALID` check constraint. A `NOT VALID` foreign key takes `SHARE ROW EXCLUSIVE`
+on both tables ("ADD FOREIGN KEY requires only a SHARE ROW EXCLUSIVE lock",
+[ALTER TABLE](https://www.postgresql.org/docs/current/sql-altertable.html)), and
+`DROP INDEX CONCURRENTLY` takes `SHARE UPDATE EXCLUSIVE`, dropping the index "without locking
+out concurrent selects, inserts, updates, and deletes"
+([DROP INDEX](https://www.postgresql.org/docs/current/sql-dropindex.html)). Every one of them
+waits in the lock queue, so `lock_timeout` still applies.
 
 ## Check yourself
 

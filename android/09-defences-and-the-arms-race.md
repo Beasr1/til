@@ -23,11 +23,11 @@ The app looks for evidence that the device is rooted. Common signals, and how ea
 
 | Signal the app checks | How root defeats it |
 |---|---|
-| An `su` binary on common paths | Systemless root never puts `su` in `/system` (file 06); the path is empty |
+| An `su` binary on common paths | Systemless root never puts `su` in `/system` ([file 06](06-root.md)); the path is empty |
 | Known superuser/Magisk manager package installed | Manager apps can be hidden or renamed |
 | `test-keys` in the build tag, insecure props (`ro.debuggable`) | Magisk's `resetprop` can rewrite the property the app reads |
-| Magisk artefacts — `/data/adb`, its sockets | The DenyList unmounts and hides them for the checking app (file 06) |
-| Anything at all | The detection method is itself a method — hook it to return "not rooted" (file 08) |
+| Magisk artefacts — `/data/adb`, its sockets | The DenyList unmounts and hides them for the checking app ([file 06](06-root.md)) |
+| Anything at all | The detection method is itself a method — hook it to return "not rooted" ([file 08](08-dynamic-attack-instrumentation.md)) |
 
 The last row is the general defeat: whatever the check reads, it reads *through APIs root sits
 below*. You're asking the compromised system to incriminate itself.
@@ -38,7 +38,7 @@ The app looks for a Frida/LSPosed-shaped environment. Typical signals:
 
 | Signal | How it's beaten |
 |---|---|
-| TCP port **27042** open (file 08) | Run `frida-server`/gadget on a non-default port |
+| TCP port **27042** open ([file 08](08-dynamic-attack-instrumentation.md)) | Run `frida-server`/gadget on a non-default port |
 | Strings like `frida`, `gum-js-loop`, `gadget` in the process's memory maps (`/proc/self/maps`) | Rename the artefacts; strip the strings from a custom build |
 | `TracerPid` non-zero in `/proc/self/status` (something is `ptrace`-ing you) | Clear or hook the read; attach by means that don't show there |
 | Known injected library names loaded | Rename; load differently |
@@ -49,22 +49,22 @@ detection the app runs.
 
 ## 9.3 Integrity and signature self-checks
 
-These target the **static** attack (file 07) specifically, and they're the most *worthwhile*
+These target the **static** attack ([file 07](07-static-attack-repackaging.md)) specifically, and they're the most *worthwhile*
 of the on-device controls because they catch the cheapest attack:
 
 - **Signature self-check.** At runtime the app asks the system for its own signing certificate
   and compares it to a value baked into the code. A repackaged app was re-signed with the
-  attacker's key (file 03), so the certificate differs — caught.
+  attacker's key ([file 03](03-signing-is-identity.md)), so the certificate differs — caught.
 - **DEX checksum.** The app hashes its own `classes.dex` (or the whole APK) and compares to an
   embedded expected hash. A static edit changes the bytes — caught.
 
 Why they still lose:
 
 - Against a **static** attacker: they can edit the *expected* value too, or edit out the
-  comparison (it's just more smali, file 07).
+  comparison (it's just more smali, [file 07](07-static-attack-repackaging.md)).
 - Against a **dynamic** attacker: the file is unmodified, so the check passes honestly — and
   if it didn't, they'd hook the API that returns the signature (e.g. the package-info call) to
-  hand back the original (file 08).
+  hand back the original ([file 08](08-dynamic-attack-instrumentation.md)).
 
 ```mermaid
 flowchart TD
@@ -81,14 +81,14 @@ flowchart TD
 
 > **Teacher's aside.** There's a subtle self-defeating property to shipping detection logic in
 > the client: **it tells the attacker exactly what you check.** Every signal you test is, to a
-> reverse engineer reading your DEX (file 07), a checklist of what to spoof. A client-side
+> reverse engineer reading your DEX ([file 07](07-static-attack-repackaging.md)), a checklist of what to spoof. A client-side
 > check is simultaneously a defence and a disclosure of that defence. This is why the better
 > architectures move the *decision* server-side and keep only *signal-gathering* on the client
-> — and why the signal that can't be spoofed has to come from below the attacker (file 10).
+> — and why the signal that can't be spoofed has to come from below the attacker ([file 10](10-hardware-backed-attestation.md)).
 
 ## 9.4 Native checks, and why they're only a bigger speed bump
 
-A recurring instinct: move the sensitive check from Kotlin into a native `.so` (file 02),
+A recurring instinct: move the sensitive check from Kotlin into a native `.so` ([file 02](02-from-source-to-running-app.md)),
 because native code doesn't decompile to clean source and native hooking is more effort than
 Java hooking. That instinct is *correct about the cost* and *wrong about the category*:
 
@@ -113,7 +113,7 @@ Obfuscation makes the code *harder to understand*, not harder to run:
 - **Control-flow flattening / packing**: the structure is mangled, or the real DEX is
   unpacked at runtime by a loader.
 
-All of it raises the effort to *locate* a target (file 07's "find the check" step). None of it
+All of it raises the effort to *locate* a target ([file 07](07-static-attack-repackaging.md)'s "find the check" step). None of it
 changes that the code must ultimately execute in a form the CPU runs, which means the attacker
 can observe and reach that form. Obfuscation is not encryption: the device has to be able to
 run the code, so the device — and the attacker holding it — can get at it.
@@ -153,7 +153,7 @@ The whole chapter reduces to one decision rule:
 - They are **not** a boundary. Do not gate anything that must be *correct* against a determined
   attacker on their own device behind an on-device check alone.
 - The one thing that actually holds is a statement made by **hardware the attacker can't
-  rewrite**, verified by a **server they don't own**. That's file 10, and the reason it holds
+  rewrite**, verified by a **server they don't own**. That's [file 10](10-hardware-backed-attestation.md), and the reason it holds
   is precisely the reason nothing in this chapter does: it is not running inside the process
   the attacker controls.
 

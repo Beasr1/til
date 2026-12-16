@@ -28,7 +28,7 @@ rather than inside any one child.
 
 Chapters added later take 05 onward; the exercises file stays last.
 
-None of these three name a metric. Files 03 and 04 don't even name a modality — a gate users
+None of these three name a metric. Files 02 and 03 don't even name a modality — a gate users
 retry and an investigation run badly work the same way whatever is being measured.
 
 Note what file 01 is *not*: it never names a metric. Each area defines its own — APCER and

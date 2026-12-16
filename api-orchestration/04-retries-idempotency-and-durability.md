@@ -673,7 +673,8 @@ naive version.
 > `rand.Int64N(int64(min(maxWait, base<<attempt)))`, is fine for the handful of attempts a
 > request allows. A step with unlimited attempts, Temporal's default (§4.5), gets further.
 > With a 100 ms base, Go's `base<<37` overflows to a negative duration, `min` picks it, and
-> `rand.Int64N` panics with "invalid argument to Int64N". From attempt 63 the shift gives 0,
+> `rand.Int64N` panics with "invalid argument to Int64N". From attempt 56 the shift gives 0
+> (100 ms is 2⁸ × 5⁸ ns, so 56 shifts push every set bit out of the 64),
 > which panics too. With a 10 s cap, 37 waits add up to at most about five minutes. In
 > JavaScript `<<` works on 32-bit integers: `100 << 25` is −939,524,096 and `1 << 32` is 1. In
 > Rust, `base << 64` panicked with "attempt to shift left with overflow" in a debug build and

@@ -91,7 +91,9 @@ sequenceDiagram
     B->>A: B
     Note over A: secret = a·B
     Note over B: secret = b·A
-    Note over A,B: a·B = a·b·G = b·A — the same value
+    rect rgba(149, 213, 178, 0.18)
+        Note over A,B: a·B = a·b·G = b·A — the same value
+    end
 ```
 
 There's a second shape of key exchange, the **KEM** (key-encapsulation mechanism): one side

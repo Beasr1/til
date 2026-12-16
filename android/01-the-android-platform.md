@@ -56,16 +56,16 @@ Three things travel together, and keeping them distinct will save you later:
 | Thing | What it is | Set by |
 |---|---|---|
 | **Package name** | A unique string like `com.example.wallet`. The app's identity *to the user and the store* | The developer, in the manifest |
-| **Signing certificate** | The key the APK is signed with. The app's identity *to the system* (file 03) | The developer's signing key |
+| **Signing certificate** | The key the APK is signed with. The app's identity *to the system* ([file 03](03-signing-is-identity.md)) | The developer's signing key |
 | **UID** | The Linux user the app's processes run as. The app's identity *to the kernel* | The system, at install |
 
 The package name is just a label — anyone can *claim* `com.example.wallet` by typing it into
-their manifest. What the system actually trusts is the **signing certificate** (file 03).
+their manifest. What the system actually trusts is the **signing certificate** ([file 03](03-signing-is-identity.md)).
 That distinction is the entire reason repackaging attacks are a thing and the entire reason
 they're contained, so flag it now.
 
-An app at rest is an **APK** file (file 02). An app running is one or more **processes**
-(file 04), executing the app's code under the app's UID.
+An app at rest is an **APK** file ([file 02](02-from-source-to-running-app.md)). An app running is one or more **processes**
+([file 04](04-zygote-and-the-process-model.md)), executing the app's code under the app's UID.
 
 ## 1.4 Permissions: the sandbox has doors
 
@@ -111,10 +111,10 @@ One more split to put in place now, because the boot and root chapters live on i
 └──────────────────────────────────────────────┘
 ```
 
-The OS lives on partitions mounted **read-only** and protected by Verified Boot (file 05).
+The OS lives on partitions mounted **read-only** and protected by Verified Boot ([file 05](05-the-boot-chain-and-verified-boot.md)).
 Your apps and your data live on `/data`, which is writable and encrypted. This separation is
 why a factory reset (wiping `/data`) leaves a working phone, and why gaining write access to
-the read-only system world is exactly what "rooting" has to achieve (file 06).
+the read-only system world is exactly what "rooting" has to achieve ([file 06](06-root.md)).
 
 ## 1.6 adb, and the user you are when you use it
 
@@ -126,7 +126,7 @@ The part worth internalising: that shell does **not** run as root, and it does *
 any app. It runs as a dedicated user called `shell`, **UID 2000**, which sits above an app's
 privileges but well below root. It can do developer things — list packages, read logs,
 install APKs, poke at many system services — but it still cannot read an app's private
-`/data/data` files, because UID 2000 is not UID of the app and not root.
+`/data/data` files, because UID 2000 is neither the app's UID nor root.
 
 ```
   more privilege
@@ -144,7 +144,7 @@ install APKs, poke at many system services — but it still cannot read an app's
 ```
 
 > ⚠️ "I can `adb shell` into the device" is not "I have root". A great deal of confusion —
-> and one whole tool, Shizuku (file 08) — lives in the gap between the `shell` user's powers
+> and one whole tool, Shizuku ([file 08](08-dynamic-attack-instrumentation.md)) — lives in the gap between the `shell` user's powers
 > and root's. When you read a command working over `adb` but failing when an app tries it,
 > the reason is almost always this UID difference.
 
@@ -152,9 +152,9 @@ install APKs, poke at many system services — but it still cannot read an app's
 
 With the platform in place, here's the map of where each later chapter pushes:
 
-- Repackaging (file 07) forges the **package** but cannot forge the **signature** (file 03).
-- Root (file 06) escapes the **UID boundary** by becoming UID 0.
-- Instrumentation (file 08) works *inside* the app's own UID and process, rewriting it in
+- Repackaging ([file 07](07-static-attack-repackaging.md)) forges the **package** but cannot forge the **signature** ([file 03](03-signing-is-identity.md)).
+- Root ([file 06](06-root.md)) escapes the **UID boundary** by becoming UID 0.
+- Instrumentation ([file 08](08-dynamic-attack-instrumentation.md)) works *inside* the app's own UID and process, rewriting it in
   memory.
 - Verified Boot and attestation (files 05, 10) move the question off the device entirely,
   because none of the on-device walls hold once the attacker is root.
