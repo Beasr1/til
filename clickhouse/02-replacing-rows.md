@@ -41,6 +41,17 @@ different day survived a forced merge and survives `FINAL`, because as far as th
 concerned it isn't a duplicate. Put `ORDER BY (kind, item_id)` instead and the same inserts
 end as one row.
 
+```
+  ORDER BY (kind, item_id, created_at): the duplicate key is all three columns
+
+  inserted                                 after OPTIMIZE FINAL, and with FINAL
+  a  x1  2026-01-01 00:00:00.000  ───────────►  a  x1  2026-01-01 00:00:00.000  first
+  a  x1  2026-01-02 00:00:00.000  ┐ identical
+  a  x1  2026-01-02 00:00:00.000  ┘ full key ─►  a  x1  2026-01-02 00:00:00.000  second-retry
+
+  ORDER BY (kind, item_id) instead: all three share one key  →  one row
+```
+
 > ⚠️ **A timestamp in the sorting key turns a replacing table into an append-only one.** If
 > each write sets `created_at = now()`, no two writes of the same item ever share a key. The
 > engine will keep every version for ever, and `FINAL` will pay its cost (below) for
@@ -78,6 +89,20 @@ Before a merge, both versions are on disk and an ordinary `SELECT` returns both:
 before merge, no FINAL   2
 before merge, FINAL      1
 after merge              1
+```
+
+```mermaid
+flowchart TD
+    I["version 5 inserted, 'newer',<br/>then a late version 3"] --> BM["<b>before a merge</b><br/>both rows on disk"]
+    BM -->|"plain SELECT"| BOTH["<b>both rows</b>"]
+    BM -->|"SELECT … FINAL"| F1["one row, merged at read time<br/>by the engine's own rules"]
+    BM -->|"a background merge,<br/>at an unknown time"| V{"ReplacingMergeTree(ver)?"}
+    V -->|"with ver"| NEW["<b>newer</b> survives<br/>the maximum version"]
+    V -->|"without ver"| OLD["<b>older-arrives-late</b> survives<br/>the last insert"]
+
+    style BOTH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NEW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OLD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 So every read has to resolve duplicates itself. There are several ways, and they aren't

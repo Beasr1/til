@@ -119,6 +119,15 @@ inlining in the hot loop is the other. I didn't profile which mattered here, and
 different workload the split would be different. What generalises is the shape: `"s"` was a
 modest trade, `"z"` bought another 9 % of size for a large slowdown.
 
+```
+  the regex build for macOS, fat LTO, one codegen unit, 77 MB of text
+
+  opt-level      bytes                              time
+  3          1,427,936  ████████████████████         256 ms  ██████████
+  "s"        1,262,720  █████████████████▋   −12 %   277 ms  ██████████▉        8 % slower
+  "z"        1,132,784  ███████████████▉     −21 %   445 ms  █████████████████▍ 74 % slower
+```
+
 > ⚠️ Size builds get measured for size and shipped without anyone timing them. If a size
 > profile touches code that runs per frame, per request or per byte, time it on the slowest
 > device you support before shipping. A compromise that works: optimise the whole build for
@@ -167,6 +176,21 @@ What abort costs is behaviour:
   `panic` setting" ([Cargo Book, Profiles: panic](https://doc.rust-lang.org/cargo/reference/profiles.html#panic)),
   so your test suite won't tell you which recoveries you just turned into crashes.
 
+```mermaid
+flowchart LR
+    BUG["a job on the library's<br/>own thread panics"]
+    BUG -->|"panic = #quot;unwind#quot;"| UW["the stack unwinds,<br/>running destructors.<br/>catch_unwind stops it"]
+    UW --> ERR["<b>reported as an error</b><br/>instead of dying"]
+    BUG -->|"panic = #quot;abort#quot;"| AB["the process ends<br/>on the spot"]
+    AB --> DEAD["<b>the host app dies</b>"]
+    AB -.-> T["tests ignore the panic setting:<br/>the suite won't show it"]
+    AB -.-> SAVE["what it bought on the<br/>word-counter: 1,904 bytes, 0.7 %"]
+
+    style ERR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DEAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** `panic = "abort"` sits in every list of size settings, next to
 > `strip` and `lto`, as if it were the same kind of thing. It isn't. The others change how
 > the same program is encoded. This one changes what the program does when something goes
@@ -198,6 +222,25 @@ calls, which reads a 64 KB table, built with the NDK's clang 21 at `-O2`:
 
 Garbage collection alone did nothing. Restricting the exports made the helper and its table
 unreachable, and the linker removed both.
+
+```mermaid
+flowchart LR
+    subgraph ALL["everything visible, + --gc-sections"]
+        direction TB
+        A1(["<b>root</b>: api_entry"])
+        A2(["<b>root</b>: helper_nobody_calls<br/><i>exported, so a root</i>"]) --> AT[("64 KB table")]
+    end
+    subgraph ONLY["a version script exports only api_entry"]
+        direction TB
+        B1(["<b>root</b>: api_entry"])
+        B2["helper_nobody_calls<br/><i>no longer a root:<br/>unreachable</i>"] --> BT[("64 KB table<br/><i>unreachable</i>")]
+    end
+    ALL -.-> S1["70,744 bytes<br/>nothing is dead"]
+    ONLY -.-> S2["<b>4,912 bytes</b><br/>the linker removed both"]
+
+    style S1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The ways to say "export only these" differ by platform:
 
@@ -240,6 +283,20 @@ minimum OS version: RELR needs a minimum API level of 28 or 30 depending on the 
 and a library that supports older devices can use APS2 at most. The same bionic page records
 an ordering bug before API 35 when both kinds are combined, so read it before using
 `android+relr`.
+
+```mermaid
+flowchart TD
+    Q{"the minimum Android API level<br/>your library supports?"}
+    Q -->|"30 and up"| R30["<b>RELR</b><br/>the official SHT_ and DT_ constants"]
+    Q -->|"28 or 29"| R28["<b>RELR</b>, linked for API 28:<br/>constants in the space<br/>reserved for OS private use"]
+    Q -->|"23 to 27"| APS["Android packed (APS2)<br/>a delta-encoded stream"]
+    Q -->|"below 23"| RELA["standard RELA<br/>24 bytes per entry"]
+    R28 -.-> SAVE["regex build: 10 % of the file,<br/>1.8 % of the download"]
+    R30 -.-> BOTH["android+relr together:<br/>an ordering bug before API 35.<br/>Read the bionic page first"]
+
+    style R30 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BOTH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.9 What not to bother with, mostly
 

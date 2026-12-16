@@ -69,6 +69,17 @@ primary's changes.
 So check `idx_scan` on every server that takes reads, not just the one you're
 connected to.
 
+```mermaid
+flowchart LR
+    P["<b>primary</b><br/>idx_scan = 0"] -->|"replicas replay<br/>the primary's changes"| R["<b>read replica</b><br/>idx_scan counts<br/>its own scans"]
+    Q["a query that runs<br/>only on the replica"] --> R
+    P -.-> D["DROP INDEX on the primary<br/>drops it everywhere"]
+    D -.-> B["<b>the replica's query<br/>loses its index</b>"]
+
+    style P fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style B fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ### 3. A replacement can make a live index look dead, or a dead one look live
 
 This one is subtle, and it's the reason the evidence has to be gathered in a specific
@@ -91,6 +102,7 @@ flowchart TD
     C -- yes --> X[Drop A, concurrently]
     C -- no --> F[Find the query that still uses A]
     style C fill:#ffe9a8,stroke:#b8860b
+    style X fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 Note what that means for your migration tooling: creating B and dropping A must be

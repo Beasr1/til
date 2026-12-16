@@ -42,6 +42,24 @@ If you write `type Doc = { code: string }` and the API sends `{ "code": 4 }`, no
 The value is a number at runtime; your type is a promise nobody checked. That's why file 05
 insists on one runtime conversion at the API edge.
 
+```mermaid
+flowchart LR
+    subgraph BUILD["build time"]
+        direction TB
+        T["type Doc = { code: string }"] --> CK["checked at build time,<br/>then <b>stripped</b>"]
+    end
+    subgraph RUN["run time"]
+        direction TB
+        JS["the code that runs<br/><i>no types left</i>"] --> API["the API sends<br/>{ #quot;code#quot;: 4 }"]
+        API --> V["<b>a number</b>, and nothing complains<br/><i>your type is a promise nobody checked</i>"]
+    end
+    CK --> JS
+    V -.-> FIX["one runtime conversion<br/>at the API edge — file 05"]
+
+    style V fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 1.3 How React decides what to draw
 
 React's model is one sentence: **the UI is a function of state.** You write **components** —
@@ -82,6 +100,17 @@ applied to events.
 > It's neither. It's a slot React keeps at a position in the tree. Same component type at the
 > same position: the slot survives. Anything else at that position, even for one render: the
 > slot is thrown away. Most "my input lost its value" bugs are this rule.
+
+```mermaid
+flowchart TD
+    R["the next render"] --> Q{"what's at this position<br/>in the tree now?"}
+    Q -->|"the same component type"| KEEP["<b>the slot survives</b><br/>what the user typed is still there"]
+    Q -->|"anything else, even for one render"| DROP["<b>the slot is thrown away</b><br/>if the component comes back,<br/>it mounts fresh, empty"]
+    DROP -.-> EX["Results: while isFetching,<br/>a Spinner holds the position<br/>where Filters was"]
+
+    style KEEP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DROP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 **Effects** (`useEffect`) run after a commit and are for synchronising with something outside
 React. They come up in file 02 only as the wrong tool: re-fetching in an effect when a filter

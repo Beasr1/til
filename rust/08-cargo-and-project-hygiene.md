@@ -44,6 +44,18 @@ file into scope with a use statement"
 split lets `examples/` and extra binaries reuse the code. `main.rs` ends up as a few
 dozen lines: read config, set up logging, start the runtime, call `my_app::run(config)`.
 
+```mermaid
+flowchart LR
+    MAIN["src/main.rs<br/>binary crate, a few dozen lines"] --> LIB["<b>src/lib.rs</b><br/>the library crate:<br/>almost all the code"]
+    BIN["src/bin/loadgen.rs<br/>extra binary"] --> LIB
+    EX["examples/echo.rs"] --> LIB
+    TST["tests/handshake.rs<br/>integration test, its own crate"] -->|"reaches only<br/>the library"| LIB
+    TST -.->|"no lib.rs, only main.rs"| NO["<b>nothing to reach</b><br/>can't bring main.rs's<br/>functions into scope"]
+
+    style LIB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 Go's nearest habit is `cmd/app/main.go` plus `internal/…` packages, and the motive is the
 same.
 
@@ -133,6 +145,28 @@ So:
   whose TLS was never finished. With `default-features = false`, pick names from the
   crate's documented feature list ([reqwest's](https://docs.rs/reqwest/latest/reqwest/#optional-features)),
   and re-check them when you bump a major version.
+
+The second bullet, drawn out:
+
+```mermaid
+flowchart LR
+    subgraph WS["cargo build at the workspace root"]
+        direction TB
+        P1["proto asks tokio for rt"] --> U["tokio built once, with the <b>union</b><br/>of every package's features"]
+        S1["server asks for rt-multi-thread,<br/>net, sync, time, macros"] --> U
+        U --> OK1["proto compiles<br/><i>only because server turned net on</i>"]
+    end
+    subgraph ALONE["cargo build -p proto"]
+        direction TB
+        P2["proto asks tokio for rt"] --> U2["tokio built with rt only"]
+        U2 --> ERR["<b>E0425</b><br/>cannot find type TcpStream<br/>in module tokio::net"]
+    end
+    ALONE -.-> CI["build each package on its own in CI"]
+
+    style OK1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style ERR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style CI fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 There's no Go equivalent. Go's build tags are per build, not negotiated across
 dependencies.
@@ -398,6 +432,18 @@ fn main() {
         println!("cargo:rustc-link-lib=dylib=stdc++");
     }
 }
+```
+
+```mermaid
+flowchart LR
+    HOST["<b>the build machine</b><br/>the host"] -->|"compiles and runs"| BR["build.rs"]
+    BR --> C1["the cfg attribute or cfg! macro<br/>describes the <b>host</b>"]
+    BR --> C2["CARGO_CFG_TARGET_ARCH,<br/>CARGO_CFG_TARGET_OS<br/>describe the <b>target</b>"]
+    C1 -.-> W["wrong the moment<br/>you cross-compile"]
+    C2 -.-> R["right for whatever<br/>you're building for"]
+
+    style W fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C2 fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 **Make generated output deterministic.** A build script that reads a table and generates

@@ -146,6 +146,22 @@ The paper's Table 4, abridged (their REPEATABLE READ is the locking-based defini
 | Snapshot | Not possible | Not possible | Not possible | Not possible | Sometimes possible | Not possible | **Possible** |
 | SERIALIZABLE | Not possible | Not possible | Not possible | Not possible | Not possible | Not possible | Not possible |
 
+Read as an order, weakest at the bottom, Table 4 isn't a ladder:
+
+```mermaid
+flowchart BT
+    RU["READ UNCOMMITTED"] --> RC["READ COMMITTED"]
+    RC --> RR["<b>REPEATABLE READ</b><br/><i>locking-based</i><br/>allows P3 phantoms,<br/>prevents A5B write skew"]
+    RC --> SI["<b>Snapshot isolation</b><br/>prohibits A3 phantoms,<br/>allows A5B write skew"]
+    RR --> SER["<b>SERIALIZABLE</b><br/>none of them possible"]
+    SI --> SER
+    RR -.-|"incomparable:<br/>neither is stronger"| SI
+
+    style RR fill:#264653,stroke:#8ecae6,color:#fff
+    style SI fill:#4a2545,stroke:#e0aaff,color:#fff
+    style SER fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** The table most people memorise, three phenomena and four levels,
 > is the one the field's own experts showed was ambiguous in 1995. That doesn't make it
 > useless: it's still the shared vocabulary, and interviewers will use it. But it means
@@ -194,6 +210,28 @@ in time:
 | Write skew (below) | Repeatable Read | Both commit. Invariant broken |
 | Write skew (below) | Serializable | Second commit fails: `could not serialize access due to read/write dependencies among transactions`, `HINT: The transaction might succeed if retried.` |
 
+The first two rows, as one interleaving with two endings:
+
+```mermaid
+sequenceDiagram
+    participant A as session A
+    participant DB as PostgreSQL
+    participant B as session B
+    A->>DB: read the balance
+    DB-->>A: 100
+    B->>DB: update it to 50, COMMIT
+    A->>DB: read the balance again
+    alt Read Committed: each statement sees a fresh snapshot
+        rect rgba(255, 143, 163, 0.18)
+        DB-->>A: 50, a non-repeatable read
+        end
+    else Repeatable Read: the whole transaction sees one snapshot
+        rect rgba(149, 213, 178, 0.18)
+        DB-->>A: 100
+        end
+    end
+```
+
 The write-skew case is the standard example, and worth walking through. A hospital rule:
 at least one doctor must be on call. Alice and Bob both are.
 
@@ -225,6 +263,23 @@ Same level name, different mechanism, different edge cases. Hence the aside.
 > ⚠️ **Read Committed is the default, and it allows lost updates.** The 110-instead-of-130
 > result above is what an application gets by default if it reads a value, computes in
 > application code, and writes the result back. It doesn't error. It just loses money.
+
+```mermaid
+sequenceDiagram
+    participant T1 as T1, deposits 10
+    participant DB as the balance row
+    participant T2 as T2, deposits 20
+    T1->>DB: read
+    DB-->>T1: 100
+    T2->>DB: read
+    DB-->>T2: 100
+    rect rgba(255, 143, 163, 0.18)
+    T2->>DB: write 100 + 20, COMMIT
+    T1->>DB: write 100 + 10, COMMIT
+    Note over T1,T2: T1 wrote from its earlier read, so T2's deposit is overwritten
+    end
+    Note over DB: final balance 110, not 130, and no error
+```
 
 ## 7.6 Fixing the lost update, four ways
 

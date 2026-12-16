@@ -390,10 +390,12 @@ sequenceDiagram
     participant W as Writer
     R->>C: get(k) → miss
     R->>D: read k → old value
+    rect rgba(255, 143, 163, 0.18)
     W->>D: write k = new
     W->>C: delete(k)
     R->>C: set(k, old value)
     Note over C: stale until TTL expires
+    end
 ```
 
 The reader's `set` was based on a read that happened before the write, but it landed

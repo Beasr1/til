@@ -74,6 +74,22 @@ ordered.
 > Pick one partitioner for the topic, and in Go use `Murmur2Balancer` if Java producers
 > share the topic.
 
+```mermaid
+flowchart TD
+    K["a message keyed by customer A"] --> PT{"which partitioner does<br/>the <b>client library</b> use?<br/><i>the broker stores whichever<br/>partition the producer names</i>"}
+    PT -->|"Java client: murmur2"| MU["hash of the key<br/>same key, same partition"]
+    PT -->|"kafka-go Hash: FNV-1a"| FN["hash of the key<br/>same key, same partition"]
+    PT -->|"kafka-go Writer default<br/>(round-robin), or LeastBytes"| IG["<b>key ignored</b><br/>A's events spread across<br/>all partitions: no per-key order"]
+    MU -.-> MIX["Java and Go producers on one topic:<br/>murmur2 and FNV-1a send A to<br/><b>different</b> partitions<br/>→ no relative order"]
+    FN -.-> MIX
+    IG -.-> HID["invisible in testing<br/>with one partition"]
+    MIX -.-> FIX["pick one partitioner for the topic<br/>in Go, Murmur2Balancer<br/>if Java producers share it"]
+
+    style IG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style MIX fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Changing the partition count moves keys
 
 Hash modulo partition count means adding partitions changes where most keys go. A key
@@ -91,6 +107,24 @@ common designs quietly assume more:
 publishes "customer re-verified" to topic T2. A consumer reads both. Nothing orders a T1
 message relative to a T2 message, not even when they share a key, so the consumer can
 see "re-verified" before the "changed" that it supersedes.
+
+```mermaid
+sequenceDiagram
+    participant X as Service X
+    participant T1 as topic T1
+    participant T2 as topic T2
+    participant Y as Service Y
+    participant C as Consumer
+    X->>T1: 'customer details changed' (happens first)
+    Y->>T2: 'customer re-verified' (happens second)
+    rect rgba(255, 143, 163, 0.18)
+    T2->>C: 're-verified' is read first
+    Note over C: marks the customer current
+    T1->>C: 'changed' is read second
+    Note over C: marks the customer stale, and the record is wrong
+    end
+    Note over T1,T2: nothing orders a T1 message relative to a T2 message, even with the same key
+```
 
 **Two producers, one partition.** Two service instances each publish an event for the
 same key, at nearly the same time. The partition records them in the order they reached

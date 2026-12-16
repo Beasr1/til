@@ -248,6 +248,21 @@ with nobody left to re-fetch them from. There are two remedies. Place replicas i
 domains (`broker.rack` makes replica assignment rack-aware), or set `flush.messages` or `flush.ms`
 and pay for fsyncs on the write path.
 
+```mermaid
+flowchart TD
+    ACK["<b>acks=all acknowledged</b><br/>in the page cache of every in-sync replica,<br/><i>which doesn't mean it's on any disk</i>"] --> F{"what fails?"}
+    F -->|"one broker's process dies"| P1["its page cache survives,<br/>so nothing is lost"]
+    F -->|"one broker loses power"| P2["it loses its unflushed tail,<br/>leaves the ISR, truncates,<br/>re-fetches from the leader"]
+    F -->|"every replica loses power at once:<br/>one rack, power feed or zone"| P3["<b>every copy loses the same tail</b><br/>acknowledged writes are gone,<br/>with nobody to re-fetch them from"]
+    P1 --> SAFE["the acknowledged write survives"]
+    P2 --> SAFE
+    P3 -.-> REM["remedies: replicas in separate<br/>failure domains (broker.rack),<br/>or flush.messages / flush.ms<br/>and fsyncs on the write path"]
+
+    style SAFE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style REM fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** "Kafka is durable because it writes to disk" is the common picture, and it's
 > the wrong way round. An acknowledged write is in the RAM of several machines. It's durable because
 > those machines are unlikely to fail together, and because a broker that loses its tail can recover
@@ -353,6 +368,21 @@ segment's first batch, so each segment spans about seven days. It becomes deleta
 record is seven days old. By then its first record has been on disk for about fourteen days, plus up
 to five minutes until the next check and a minute of delete delay.
 
+```
+default settings, one record an hour: segment.ms and retention.ms are both 7 days
+
+day  0             7             14
+     ├─────────────┼─────────────┤
+     [ one segment ]
+     ▲             ▲             ▲
+     │             │             its newest record is 7 days old: deletable
+     │             a batch arrives more than 7 days after the first: the segment rolls
+     first record appended
+
+the first record has been on disk about 14 days, plus up to 5 minutes
+until the next retention check and a minute of delete delay
+```
+
 > ⚠️ **Retention is a minimum, not a deadline.** Data is kept for at least `retention.ms` and, with
 > default segment settings, for up to about `segment.ms` + `retention.ms`. If data must be gone by a
 > date, as with a legal obligation to delete it, lower `segment.ms` as well. Timestamps also come from
@@ -399,6 +429,24 @@ start after a crash takes noticeably longer than a normal restart.
 
 Local recovery only makes the log self-consistent. If the broker lost its tail, it's now behind the
 leader, and replication has to bring it back in line.
+
+```mermaid
+flowchart TD
+    S["broker starts"] --> M{"clean-shutdown<br/>marker present?"}
+    M -->|"yes: LogManager.shutdown<br/>flushed every log"| SKIP["<b>skip recovery</b>"]
+    M -->|"no: kill -9, OOM killer,<br/>power loss"| RP["read recovery-point-offset-checkpoint<br/><i>how far each log was known to be flushed</i>"]
+    RP --> CRC{"re-read each segment from there,<br/>batch by batch:<br/>does the batch pass its CRC-32C?"}
+    CRC -->|yes| IDX["rebuild the offset and time<br/>indexes from the batches"]
+    IDX -->|"next batch"| CRC
+    CRC -->|"no: a torn write, or a page<br/>that never reached the disk"| TR["<b>truncate the segment there,</b><br/>delete every later segment"]
+    CRC -->|"no batches left"| CONS["the log is self-consistent"]
+    TR --> CONS
+    CONS -.-> REPL["if it lost its tail, it's behind the leader:<br/><b>replication</b> brings it back in line"]
+
+    style SKIP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style REPL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Replication, one level down
 

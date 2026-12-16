@@ -38,6 +38,20 @@ The design decisions are all about the *name*:
 > different ids for everything it writes, and nothing errors. Either hard-code the namespace or
 > refuse to start without it.
 
+```mermaid
+flowchart LR
+    KF["the item's natural key<br/><i>nothing that changes</i>"] --> JN["joined with a separator that<br/>can't occur, or length-prefixed"]
+    JN --> NM["normalised: case,<br/>trimming, encoding"]
+    NM --> H["<b>UUIDv5</b><br/>SHA-1 over namespace + name"]
+    NS["the namespace<br/><i>one constant, every writer</i>"] --> H
+    H --> ID["point id"]
+    ID --> OW["same item, any writer, any language:<br/>same id, so a re-send <b>overwrites</b>"]
+    H -.-> DIFF["a writer that differs at any step:<br/>a second id, a second point<br/><b>duplicates and orphans</b>"]
+
+    style OW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DIFF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## A name-based id isn't a secret
 
 It's tempting to think a UUIDv5 hides the name it came from, so ids built from personal
@@ -93,6 +107,32 @@ Three details decide whether that repair actually happens:
 - **Reconcile from the source, not only from the failure log.** A periodic job that compares the
   primary store with the index catches the failures nobody recorded, deletes that never
   propagated, and points orphaned by an id-format change.
+
+```mermaid
+sequenceDiagram
+    participant IN as input
+    participant SVC as service
+    participant PS as primary store
+    participant VX as vector index
+    participant FR as failure record
+    participant RJ as reconciliation job
+    IN->>SVC: item
+    SVC->>PS: write, the source of truth
+    PS-->>SVC: ok
+    SVC->>VX: upsert, wait = true
+    rect rgba(255, 143, 163, 0.18)
+    VX-->>SVC: failed
+    SVC->>FR: record the item's key, durably
+    Note over SVC,FR: before acknowledging, or the failure is never known
+    end
+    SVC-->>IN: acknowledge
+    rect rgba(149, 213, 178, 0.18)
+    RJ->>FR: read recorded failures
+    RJ->>PS: read the source, to compare with the index
+    RJ->>VX: re-send the upsert, same deterministic id
+    Note over RJ,VX: idempotent: safe however many times it happens
+    end
+```
 
 Payload fields copied into the index for filtering (an owner, a status, a category) are part of
 the dual write too. When they change in the primary store, the point has to be rewritten, or

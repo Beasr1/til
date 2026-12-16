@@ -286,6 +286,24 @@ TIME-WAIT state, about 60 seconds */`. The RFC itself calls the MSL value "an en
 choice, and may be changed if experience indicates it is desirable to do so." So the
 honest answer to "how long is TIME-WAIT?" is "2×MSL by the spec, 60 seconds on Linux".
 
+```mermaid
+sequenceDiagram
+    participant A as the side that closes first
+    participant B as the other side
+    A->>B: FIN
+    B-->>A: ACK
+    B->>A: FIN
+    A-->>B: ACK
+    rect rgba(149, 213, 178, 0.18)
+    Note over A: TIME-WAIT, 2×MSL by the spec, 60 seconds on Linux
+    opt the final ACK was lost
+        B->>A: FIN again
+        A-->>B: ACK again
+    end
+    Note over A,B: stray segments die out before a new connection on the same addresses and ports could take them for its own
+    end
+```
+
 The practical consequence: a client that opens and closes thousands of short connections
 to one server accumulates sockets in TIME-WAIT, and can run out of local ports. The fix
 is to reuse connections (HTTP keep-alive, connection pools) rather than to tune the
@@ -363,6 +381,26 @@ One lost packet belonging to one response stalls *all* of them, because TCP does
 they're independent. QUIC fixes it by implementing streams itself over UDP, so a loss
 stalls only the stream it belongs to. HTTP/3 is HTTP over QUIC
 ([RFC 9114](https://www.rfc-editor.org/rfc/rfc9114.html)).
+
+```mermaid
+flowchart LR
+    subgraph H2["HTTP/2 over TCP"]
+        direction TB
+        RA["response A"] --> ONE["<b>one TCP byte stream</b><br/>delivered strictly in order"]
+        RB["response B"] --> ONE
+        RC["response C"] --> ONE
+        ONE --> LOSS1["a segment of A is lost:<br/><b>A, B and C all wait</b><br/><i>even data that has arrived</i>"]
+    end
+    subgraph H3["HTTP/3 over QUIC"]
+        direction TB
+        SA["stream A"] --> LOSS2["a packet of A is lost:<br/>only A waits"]
+        SB["stream B"] --> GOES["B and C carry on"]
+        SC["stream C"] --> GOES
+    end
+
+    style LOSS1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOES fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Asked in interviews
 

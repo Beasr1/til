@@ -13,6 +13,24 @@ Each pattern in this chapter breaks one of those feedback loops. Rate limits sto
 traffic getting in. Timeouts stop waiting from piling up. Backoff and budgets stop retries
 from multiplying load. Circuit breakers stop calls to something that's already down.
 
+```mermaid
+flowchart TD
+    SLOW["<b>one dependency gets slow</b>"] --> WAIT["callers wait"]
+    WAIT --> FILL["their threads and<br/>connections fill up"]
+    FILL --> UP["so <b>their</b> callers wait"]
+    WAIT --> RETRY["clients retry"]
+    RETRY --> MORE["the slow dependency gets<br/><b>more traffic, not less</b><br/><i>positive feedback</i>"]
+    MORE --> SLOW
+
+    RL["<b>rate limits</b> §8.1<br/>stop too much traffic getting in"] -.-> MORE
+    TO["<b>timeouts</b> §8.2<br/>stop waiting from piling up"] -.-> FILL
+    BO["<b>backoff and budgets</b> §8.3<br/>stop retries multiplying load"] -.-> RETRY
+    CB["<b>circuit breakers</b> §8.4<br/>stop calls to something<br/>that's already down"] -.-> SLOW
+
+    style SLOW fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style MORE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The Go service course covers deadlines and retries in code, in depth:
 [go-services/04](../../go-services/04-deadlines-and-retries.md). Here they're at the design
 level, with the parts it doesn't cover.
@@ -47,6 +65,27 @@ Two sources worth knowing:
   into the current one, 18 so far). It "assumes a constant rate of requests during the
   previous sampling period", and measured on 400 million requests: "0.003% of requests have
   been wrongly allowed or rate limited".
+
+```
+fixed window counter, limit 100 per minute
+
+   ├────────── 09:00 window ───────────┼────────── 09:01 window ───────────┤
+                                   100▲ ▲100
+                          at 09:00:59    at 09:01:00
+   both pass: the counter resets at the boundary, so up to 2× the
+   limit gets through around it
+
+sliding window counter, Cloudflare's worked example
+
+           previous minute: 42          18 so far
+   ├───────────────────────────────────┼────────┤  ◀ now, 15 s into the current minute
+            ├───────────────────────────────────┤
+                       the last 60 s
+   ├────────┤  15 s slid out, so only (60 − 15) / 60 of the 42 still counts
+
+   rate = 42 × ((60 − 15) / 60) + 18 = 49.5
+   assumes the previous minute's 42 arrived at a constant rate
+```
 
 "Leaky bucket" means two different things in the literature. As a **meter** it's
 mathematically the token bucket seen from the other side; as a **queue** it actually holds
@@ -637,6 +676,8 @@ stateDiagram-v2
     HalfOpen --> Closed: trial call succeeds
     HalfOpen --> Open: trial call fails
     note right of Open: fail fast,<br/>no calls made
+    classDef bad fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    class Open bad
 ```
 
 | State | Calls go through? | Purpose |

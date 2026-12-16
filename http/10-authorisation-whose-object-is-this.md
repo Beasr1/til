@@ -37,6 +37,17 @@ which says least privilege "must be applied both horizontally and vertically" an
 horizontal privilege escalation, "being able to access another user's resources", "an
 especially common weakness".
 
+```mermaid
+flowchart TD
+    REQ["a manager at company A changes<br/>/invoices/8812 to /invoices/8813"] --> FL{"<b>function level</b><br/>is this caller's role<br/>high enough?"}
+    FL -->|"yes — every manager passes"| HD["the handler looks up<br/>invoice 8813 by its ID"]
+    HD --> LEAK["<b>company B's invoice comes back</b><br/>every check ran, every check passed"]
+    HD -.->|"never ran"| MISS["<b>object level: the missing check</b><br/>whose invoice is 8813?<br/><i>a condition in the query: tenant_id = $1</i>"]
+
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style MISS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > **Teacher's aside.** A role check is about the *route*; an ID is about the *row*. Once a
 > route is open to managers, every manager can reach it, so the role check has nothing more
 > to say about which invoice comes back. OWASP draws the line exactly there: "In the case of
@@ -204,6 +215,20 @@ Refusing a non-admin who names another tenant, rather than quietly giving them t
 is a choice. Quietly substituting is also safe, but it hides a client bug or a probe that a
 `403` and a log line would show you.
 
+```mermaid
+flowchart TD
+    REQ["request, with claims from a<br/>token the server verified"] --> Q1{"does it name a tenant?"}
+    Q1 -->|"no, or the caller's own"| OWN["act on the caller's own tenant"]
+    Q1 -->|"another tenant"| Q2{"does the caller's role allow it?<br/><i>a platform operator acting<br/>for a customer</i>"}
+    Q2 -->|yes| OTHER["act on the requested tenant"]
+    Q2 -->|no| F["<b>403</b><br/><i>and a log line that shows<br/>the probe or the client bug</i>"]
+    OWN --> EFF[("<b>the effective tenant</b><br/>resolved once, in middleware:<br/>every handler reads this one value")]
+    OTHER --> EFF
+
+    style EFF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style F fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ### The tenant goes in an AND, at the top
 
 Look again at the `WHERE` clause. A lookup "by any of several keys" is where tenant scoping
@@ -221,6 +246,31 @@ WHERE tenant_id = $1 OR email = $2 OR phone = $3
 
 -- Right: the scope is ANDed with the whole group of alternatives.
 WHERE tenant_id = $1 AND deleted_at IS NULL AND (email = $2 OR phone = $3)
+```
+
+How the database groups each one:
+
+```
+ Wrong 1: AND binds tighter than OR         Wrong 2: the tenant is one alternative
+
+              OR                                            OR
+         ┌────┴────┐                             ┌──────────┼──────────┐
+        AND      phone                         tenant     email      phone
+     ┌───┴───┐
+   tenant  email
+
+ ✗ a phone from any tenant matches          ✗ every row in the tenant matches
+
+
+ Right: the scope is ANDed with the whole group of alternatives
+
+                       AND
+         ┌──────────────┼──────────────┐
+       tenant   deleted_at IS NULL     OR
+                                  ┌────┴────┐
+                                email     phone
+
+ ✓ only rows in the tenant, and of those only the ones matching a key
 ```
 
 The first is operator precedence: in PostgreSQL's table, `AND` sits above `OR`
@@ -277,6 +327,21 @@ runs. If the listing applies the entitlement and the gate doesn't, the button is
 the API still answers anyone who calls it directly. If the gate applies it and the listing
 doesn't, users see buttons that fail. Put both checks in one function and call it from both
 places.
+
+```mermaid
+flowchart TD
+    GATE["the request gate<br/><i>decides what actually runs</i>"] --> ONE
+    LIST["the 'what may I do?' listing<br/><i>decides which buttons show</i>"] --> ONE
+    ONE["<b>one function</b>, called from both places"] --> P{"<b>permission</b><br/>does the caller's role grant it,<br/>in this tenant?"}
+    P -->|no| NO(["denied"])
+    P -->|yes| E{"<b>entitlement</b><br/>has the target tenant got the product?<br/><i>no admin bypass</i>"}
+    E -->|no| NO
+    E -->|"yes, or a core feature"| YES(["allowed"])
+    GATE -.-> SPLIT["checked in two places instead:<br/>listing applies the entitlement, gate doesn't →<br/><b>button hidden, the API still answers</b>"]
+
+    style ONE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SPLIT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ```go
 // Allowed is the only place that answers "may this caller do this, in this tenant?".
@@ -582,6 +647,23 @@ TanStack Query reports the first row itself: a query that isn't enabled yet star
 cache until it refetches. The server's next answer is a `403`, which is the server doing its
 job. The client's part is to treat a `403` as a reason to refetch its permissions, so the UI
 catches up with the decision that was already made.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Loading: first render, identity not resolved
+    Loading --> Page: resolved, grant present
+    Loading --> Denied: resolved, grant absent
+    Page --> Refetching: the server answers 403
+    Refetching --> Denied: the UI catches up with the revocation
+    note right of Loading
+        A two-state guard skips this state
+        and shows Denied to an admin
+        before it knows they are one
+    end note
+
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    class Loading good
+```
 
 ## Check yourself
 

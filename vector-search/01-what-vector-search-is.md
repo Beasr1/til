@@ -87,6 +87,20 @@ The quality measure is **recall**: of the true top-k (from exact search), what f
 approximate search return? Recall depends on the data, the graph's build parameters and `ef`,
 so it has to be measured on your data, not assumed.
 
+```mermaid
+flowchart LR
+    Q["query"] --> EX["<b>exact search</b><br/>score every stored vector<br/><i>N × d per query</i>"]
+    Q --> AN["<b>ANN, HNSW</b><br/>walk the graph,<br/>touch a tiny fraction"]
+    EX --> TK["the true top-k<br/><i>ground truth</i>"]
+    AN --> AK["an approximate top-k<br/><i>sometimes misses<br/>a true neighbour</i>"]
+    TK --> RC["<b>recall</b><br/>the fraction of the true top-k<br/>the approximate search returned"]
+    AK --> RC
+    RC -.-> MS["depends on the data, the build<br/>parameters and ef:<br/>measure it on your data"]
+
+    style AK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style RC fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** People expect a search engine either to find a thing or not. ANN search
 > can miss an item that's genuinely the closest, with no error and no warning, because the walk
 > through the graph never reached it. That isn't a bug to be fixed, it's the trade being made.
@@ -107,6 +121,21 @@ so it has to be measured on your data, not assumed.
 Filters matter because they run *inside* the search, not after it. "The ten nearest documents
 that aren't from this author" returns ten, not ten minus however many the author wrote, if the
 filter is part of the query.
+
+```mermaid
+flowchart LR
+    subgraph IN["filter inside the search"]
+        direction TB
+        I1["the ten nearest that<br/>aren't from this author"] --> I2(["<b>ten results</b>"])
+    end
+    subgraph AFTER["filter after the search"]
+        direction TB
+        F1["the ten nearest"] --> F2["drop the author's items"] --> F3(["ten minus however<br/>many the author wrote"])
+    end
+
+    style I2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style F3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Check yourself
 

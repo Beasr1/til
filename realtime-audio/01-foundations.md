@@ -75,6 +75,18 @@ rate.
 > back into the speech band as aliasing. Always use a real resampler (file 02 §2.7), which
 > filters first.
 
+```mermaid
+flowchart LR
+    IN["48 kHz stream<br/><i>carries up to 24 kHz</i>"]
+    IN --> BAD["keep every third sample"]
+    BAD --> BADOUT["<b>16 kHz, aliased</b><br/>everything between 8 and 24 kHz<br/>folds back into the speech band"]
+    IN --> GOOD["real resampler:<br/>low-pass filter first"]
+    GOOD --> GOODOUT["<b>16 kHz, clean</b><br/>up to 8 kHz, nothing folded"]
+
+    style BADOUT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOODOUT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 For speech, what matters is that most intelligibility lives in the low few kilohertz (8 kHz
 sampling is muffled but intelligible), while sibilants like "s" and "f" carry energy
 higher up. That's why wideband (16 kHz) and fullband (48 kHz) voice sound so much more

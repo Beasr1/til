@@ -83,6 +83,17 @@ Two design points make it work:
   scope, the HTTP list can say `http.request.method`, `http.route`, `http.response.status_code` and
   nothing else.
 
+```mermaid
+flowchart LR
+    NEW["the next library upgrade<br/>adds an attribute"] --> BL{"<b>blocklist</b><br/>is it on the list?"}
+    NEW --> AL{"<b>allowlist</b>, per scope<br/>is it on the list?"}
+    BL -->|"no: nobody thought of it"| LEAK["<b>exported</b><br/>fails open"]
+    AL -->|"no: nobody has decided yet"| DROP["<b>dropped</b> until someone<br/>decides it's safe<br/><i>fails closed: visible and cheap</i>"]
+
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DROP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 You can't do this in a span processor's `OnEnd`, because in Go it receives a `ReadOnlySpan`
 ([`span_processor.go`](https://github.com/open-telemetry/opentelemetry-go/blob/main/sdk/trace/span_processor.go)).
 Wrap the exporter instead, and hand it filtered views of each span:
@@ -231,6 +242,17 @@ any occurrence. It's more work than a field mask, and it's the only version that
 nobody anticipated. The same reasoning applies across services: a note you attach to an event sent
 to another team's ledger is now in *their* logs and *their* retention, under *their* access rules.
 
+```mermaid
+flowchart LR
+    V["<b>a sensitive value enters</b><br/>registered with the<br/>request's redactor"] --> CP["copied as it travels:<br/>the field, an error message,<br/>a nested JSON payload,<br/>a note on an event"]
+    CP --> RD["<b>redaction by value</b><br/>every outgoing log line, span attribute,<br/>error string and event payload<br/>has each occurrence replaced"]
+    RD --> OUT["logs, traces,<br/>other teams' services"]
+    CP -.-> FM["field-level mask:<br/>catches the field,<br/>misses every copy"]
+
+    style RD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FM fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## Diagnostics: gate them, don't commit them
 
 A bug that only reproduces in a shared environment tempts people into "add logging, merge, deploy,
@@ -289,6 +311,21 @@ That's fine while this middleware and the mux share one `*http.Request`. But any
 between that replaces the request, with `r.WithContext(ctx)` (tracing middleware does exactly this,
 to put the server span in the context), hands the mux a copy. The mux sets `Pattern` on the copy, and
 this middleware reads an empty string on every request.
+
+```mermaid
+sequenceDiagram
+    participant M as countRequests
+    participant T as tracing middleware
+    participant X as ServeMux
+    M->>T: next.ServeHTTP(w, r)
+    T->>X: ServeHTTP(w, r.WithContext(ctx)), a copy
+    Note over X: sets Pattern on the copy
+    X-->>T: returns
+    T-->>M: returns
+    rect rgba(255, 143, 163, 0.18)
+    Note over M: its own r.Pattern is empty<br/>→ counted as unmatched, on every request
+    end
+```
 
 Outbound calls are harder: your HTTP client doesn't know the remote service's routes. The usual fix
 is a path normaliser in the instrumented client transport, an **ordered** list of rewrite rules that

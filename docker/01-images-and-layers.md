@@ -17,6 +17,22 @@ COPY app /app                 # layer 2: one new file
 Layer 2 doesn't contain Debian. It contains `/app`. When you run the container,
 Docker stacks them and shows you the union.
 
+```
+  ┌────────────────────────────────────────────┐
+  │ what the container sees: the UNION         │
+  │ /app  +  cmake's files  +  all of Debian   │
+  └──────────────────────┬─────────────────────┘
+                         │ stacked
+  ┌──────────────────────┴─────────────────────┐
+  │ layer 2   COPY app /app                    │  → just /app
+  ├────────────────────────────────────────────┤
+  │ layer 1   RUN apt-get install -y cmake     │  → only the files cmake added
+  ├────────────────────────────────────────────┤
+  │ layer 0   FROM debian:bookworm-slim        │  → a whole Debian filesystem
+  └────────────────────────────────────────────┘
+  + metadata: which command to run
+```
+
 ## Why "delete" doesn't shrink an image
 
 Because layers only stack, they never subtract. This is the single most
@@ -54,6 +70,26 @@ RUN git clone --huge-repo /tmp/src && \
 This is why you see those long `&&`-chained `RUN` lines with `rm -rf
 /var/lib/apt/lists/*` at the end. It isn't style. Split it into two `RUN`s and
 the apt cache ships forever.
+
+Where the snapshot falls is the whole difference:
+
+```mermaid
+flowchart LR
+    subgraph TWO["two RUNs — two snapshots"]
+        direction TB
+        A1["RUN clone + build"] --> S1[("<b>snapshot</b><br/>/tmp/src is in it")]
+        S1 --> A2["RUN rm -rf /tmp/src"] --> S2[("<b>snapshot</b><br/>a whiteout marker:<br/>'this file is deleted'")]
+    end
+    subgraph ONE["one RUN — one snapshot"]
+        direction TB
+        B1["RUN clone + build + rm"] --> T1[("<b>snapshot</b><br/>/tmp/src never captured")]
+    end
+    S1 -.-> X["still in the image, readable by<br/>anyone who has it —<br/>the same goes for secret.key"]
+
+    style S1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Layers are shared
 

@@ -75,6 +75,21 @@ Summing their outputs is a cheap ensemble over *cue types*, not just over random
 > If you're using one MiniFASNet in isolation, you have something weaker than the number
 > in the README, and the README is not lying — you changed the system.
 
+```mermaid
+flowchart LR
+    BOX["detected face box"] --> C27["crop at <b>2.7×</b><br/>a face with modest context"]
+    BOX --> C40["crop at <b>4.0×</b><br/>a wide field: bezels, hands<br/><i>some releases use 1.0×</i>"]
+    C27 --> M1["MiniFASNetV2<br/>80×80"]
+    C40 --> M2["MiniFASNetV1SE<br/>80×80"]
+    M1 --> SUM["<b>sum the outputs</b><br/>an ensemble over cue types"]
+    M2 --> SUM
+    SUM --> PUB(["the published accuracy figure"])
+    M1 -.-> ONE["one checkpoint shipped alone:<br/><b>weaker than the README number</b><br/>— you changed the system"]
+
+    style SUM fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 6.4 Fourier supervision — the interesting idea
 
 During training, the network has an auxiliary branch that predicts the **FFT magnitude
@@ -92,6 +107,24 @@ target than a binary label produces features that generalise better.** A binary 
 
 The branch is training-time only. It does not appear in the exported inference graph — so
 if you inspect an ONNX export and find no FFT anywhere, nothing is missing.
+
+```mermaid
+flowchart LR
+    IN["input patch"] --> FEAT["the network's features"]
+    FEAT --> HEAD["classifier head"] --> LOG(["class logits"])
+    subgraph TR["training only — absent from the exported graph"]
+        direction TB
+        AUX["<b>auxiliary branch</b><br/>predicts the FFT<br/>magnitude spectrum"]
+        FFT["the patch's actual FFT"]
+        AUX -.-|"supervised against"| FFT
+    end
+    FEAT --> AUX
+    IN -.-> FFT
+    AUX -.-> WHY["forces the features to keep<br/>frequency information —<br/>where moiré and half-tone are loud"]
+
+    style TR fill:transparent,stroke:#ffb703,stroke-width:2px
+    style AUX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 6.5 The inference contract — and why you must verify it
 
@@ -146,6 +179,23 @@ Two checks, worth writing as tests rather than doing once:
 2. **The known-label check.** One confirmed genuine sample and one confirmed attack. If
    the verdicts are inverted, your genuine-class index is wrong — this is the failure that
    never announces itself.
+
+```mermaid
+flowchart TD
+    M["a PAD model to integrate"] --> FX{"ships acceptance<br/>fixtures?"}
+    FX -->|yes| RUN["reproduce its published logits<br/><i>fixtures outrank every prose<br/>description, its own card included</i>"]
+    FX -->|no| BUILD["build a handful:<br/>samples with known labels"]
+    RUN --> C1{"<b>constant-output check</b><br/>very different images —<br/>do the outputs move?"}
+    BUILD --> C1
+    C1 -->|barely| SC["<b>your scaling is wrong</b>"]
+    C1 -->|yes| C2{"<b>known-label check</b><br/>one genuine, one attack —<br/>verdicts the right way round?"}
+    C2 -->|inverted| IX["<b>genuine-class index is wrong</b><br/>never announces itself"]
+    C2 -->|yes| OK(["now believe a score"])
+
+    style SC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style IX fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The `2.7` in filenames like `2.7_80x80_MiniFASNetV2` **is** the crop expansion, and that
 one is consistent across sources. The filename is documentation; read it.

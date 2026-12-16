@@ -67,6 +67,26 @@ and the server refuses the index with `CannotCreateIndex`. `$type` is the operat
 > so a sparse unique index works until the first writer that stores `null` instead of
 > leaving the field out. The `$type` filter doesn't care which writer you have.
 
+```mermaid
+flowchart LR
+    MS["a writer leaves nid <b>out</b><br/><i>missing</i>"]
+    NL["a writer stores <b>nid: null</b><br/><i>present, null</i>"]
+    subgraph SPARSE["unique, sparse: true"]
+        S1["not in the index"]
+        S2["indexed as key null<br/><b>the second one: E11000</b>"]
+    end
+    subgraph TYPE["unique, partial: { nid: { $type: 'string' } }"]
+        T1["not a string:<br/><b>not in the index</b>"]
+    end
+    MS --> S1
+    NL --> S2
+    MS --> T1
+    NL --> T1
+
+    style S2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ### A compound sparse index includes almost everything
 
 Sparse has a second trap. For a compound index the manual's table says a sparse index
@@ -151,6 +171,24 @@ So one index now enforces "no document number appears on two people", whichever 
 Reproduced: a second document holding `"g::Y::2"` failed against a first holding
 `["p::X::1", "g::Y::2"]`, while a single document holding `["z::1", "z::1"]` inserted fine.
 
+```mermaid
+flowchart LR
+    subgraph CMP["compound unique { passport, idCard }"]
+        direction TB
+        A1["person A: key (P1, I1)"] --> R1["different combinations:<br/><b>both inserted</b><br/>the same passport on two people"]
+        B1["person B: key (P1, I2)"] --> R1
+    end
+    subgraph MK["unique multikey on docKeys"]
+        direction TB
+        A2["person A: docKeys [P1, I1]<br/>one key per element"] --> R2["P1 is already a key of<br/>another document: <b>E11000</b><br/><i>whichever slot it came from</i>"]
+        B2["person B: docKeys [P1, I2]"] --> R2
+        A2 -.-> SAME["a key repeated inside one document<br/>is fine: the constraint is between documents"]
+    end
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The key format is part of the design. Include everything that makes two numbers the same
 document (here the issuing country), normalise case and whitespace, and pick a separator that
 can't occur in either part.
@@ -225,6 +263,31 @@ a second `in_progress` job failed with `E11000`. Finished jobs stay out of the i
 history accumulates freely. The application now just inserts and treats a duplicate-key
 error (code `11000`) as "already running".
 
+```mermaid
+sequenceDiagram
+    participant R1 as request 1
+    participant R2 as request 2
+    participant DB as jobs collection
+    rect rgba(255, 143, 163, 0.18)
+    Note over R1,DB: check, then insert
+    R1->>DB: find order o1, in_progress
+    DB-->>R1: none
+    R2->>DB: find order o1, in_progress
+    DB-->>R2: none
+    R1->>DB: insertOne in_progress
+    R2->>DB: insertOne in_progress
+    Note over DB: two active jobs
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over R1,DB: unique on order, partial on state in_progress
+    R1->>DB: insertOne in_progress
+    DB-->>R1: ok
+    R2->>DB: insertOne in_progress
+    DB-->>R2: E11000, checked inside the insert
+    Note over R2: code 11000 means already running
+    end
+```
+
 The same reasoning applies to **upserts**. An upsert is a query then a write, and without a
 unique index two concurrent upserts can both insert. The manual
 ([db.collection.update(), "Upsert with Duplicate Values"](https://www.mongodb.com/docs/manual/reference/method/db.collection.update/)):
@@ -233,6 +296,20 @@ duplicates." With the index, exactly one inserts and the others "either update t
 newly-inserted document or fail due to a unique key collision". They update rather than fail
 only when the filter is equality on exactly the unique index's fields and the update doesn't
 change those fields. So keep upsert filters to the unique key, and still handle `11000`.
+
+The three constraints from the top of the chapter, and the tool for each:
+
+```mermaid
+flowchart TD
+    Q{"what must be unique?"}
+    Q -->|"an optional field,<br/>when present"| P1["<b>partial unique index</b><br/>filter { f: { $type: 'string' } }<br/><i>not sparse: sparse skips missing, not null</i>"]
+    Q -->|"a document number,<br/>whichever slot it sits in"| P2["<b>derived key array</b><br/>+ one unique multikey index<br/><i>filtered on $type, field unset when empty</i>"]
+    Q -->|"at most one job<br/>in progress per order"| P3["<b>unique on order,<br/>partial on the state</b><br/><i>just insert, 11000 = already running</i>"]
+
+    style P1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## The shape in code
 

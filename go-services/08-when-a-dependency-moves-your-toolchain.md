@@ -49,6 +49,20 @@ the right default for reproducible images, since a build shouldn't download a di
 compiler from the one the image names. But it means the base image tag in the Dockerfile
 is a second copy of the Go version, and it has to move with `go.mod`.
 
+```mermaid
+flowchart TD
+    GET["go get a dependency whose<br/>own go.mod says go 1.25.0"] --> RAISE["<b>your go line is raised</b><br/>go 1.24.0 → go 1.25.0<br/><i>easy to scroll past in the diff</i>"]
+    RAISE --> LAP["<b>a laptop</b> with Go 1.24<br/>GOTOOLCHAIN=auto"]
+    RAISE --> IMG["<b>an image</b> FROM golang:1.24-alpine<br/>GOTOOLCHAIN=local"]
+    LAP --> LOK["downloads a newer toolchain and switches<br/><i>requires go &gt;= 1.25#59; switching to go 1.25.x</i><br/>the build works"]
+    IMG --> IFAIL["<b>refuses to build the module</b>"]
+    IFAIL -.-> TWO["the image tag is a second copy of the Go version:<br/>it has to move with go.mod"]
+
+    style LAP fill:#264653,stroke:#8ecae6,color:#fff
+    style IMG fill:#4a2545,stroke:#e0aaff,color:#fff
+    style IFAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## What to do about it
 
 | Practice | Why |
@@ -83,6 +97,24 @@ patch becomes a downgrade the day a dependency needs something newer, with no er
 `go list -m` to show it. The same reference adds that "`replace` directives only apply in the
 main module's `go.mod` file and are ignored in other modules", so in a library a replace
 protects nobody downstream.
+
+```mermaid
+flowchart LR
+    subgraph REQ["raise the requirement: go get example.com/lib@v1.79.3"]
+        direction TB
+        R1["require lib v1.79.3"] --> R2["a dependency later requires v1.80"]
+        R2 --> R3["<b>the build uses v1.80</b><br/>minimal version selection picks<br/>the highest version anyone requires"]
+    end
+    subgraph REP["replace lib =&gt; lib v1.79.3, no left-hand version"]
+        direction TB
+        P1["all versions of lib are replaced,<br/>including newer ones"] --> P2["a dependency requires v1.80.0"]
+        P2 --> P3["<b>the build uses v1.79.3</b><br/>a downgrade, and no error"]
+        P3 -.-> P4["only go list -m shows it:<br/>v1.80.0 =&gt; v1.79.3"]
+    end
+
+    style R3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Either way, commit the regenerated `go.sum`. Since Go 1.16 the `go` command defaults to
 `-mod=readonly`: "if any changes to `go.mod` are needed, the `go` command reports an error and
@@ -191,6 +223,21 @@ Consumers import `go.example.com/ledger/...`. When the code moves host again, th
 changes and no importer notices. With modules there's also a variant whose `vcs` field is `mod`,
 pointing at a module proxy instead of a repository, which `go help importpath` says "is preferred
 over those listing version control systems".
+
+```mermaid
+sequenceDiagram
+    participant G as go command
+    participant V as go.example.com, a domain you control
+    participant R as git.newhost.example, where the code lives
+    Note over G: a consumer imports go.example.com/ledger/...
+    G->>V: GET https://go.example.com/ledger?go-get=1
+    V-->>G: meta go-import: go.example.com/ledger git https://git.newhost.example/libs/ledger
+    Note over G,V: verifies that the import-prefix's own page carries the same tag
+    G->>R: fetch the repository with git
+    rect rgba(149, 213, 178, 0.18)
+    Note over V,R: the code moves host again: only the tag's last field changes, and no importer notices
+    end
+```
 
 A vanity path isn't free. The domain and its HTTPS endpoint become build infrastructure: a fetch
 that doesn't go through a proxy fails when it's down, and the domain has to be kept for as long as

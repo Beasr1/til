@@ -29,6 +29,17 @@ the [GODEBUG documentation](https://go.dev/doc/godebug): defaults are "amended t
 Go version listed in `go.mod`". A module still declaring `go 1.24`, built with a newer
 toolchain, keeps the old behaviour of using every CPU on the node.
 
+```mermaid
+flowchart TD
+    T["a Go 1.25 or newer toolchain<br/>builds the service"] --> Q{"the <b>go</b> line in go.mod?"}
+    Q -->|"go 1.25 or later"| NEW["<b>the default considers the cgroup's<br/>CPU bandwidth limit</b><br/><i>in Kubernetes: the CPU limit, not CPU requests</i>"]
+    Q -->|"below 1.25, e.g. go 1.24"| OLD["<b>the old behaviour</b><br/>every CPU on the node"]
+    Q -.-> WHY["it's a GODEBUG setting, and GODEBUG<br/>defaults follow the go line"]
+
+    style NEW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OLD fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 Two properties matter for everything that follows:
 
 - **A goroutine runs until its function returns.** Nothing outside it can stop it. You can
@@ -80,6 +91,22 @@ Three consequences:
 - **The handler returning ends the request.** Its context is cancelled at that point
   (next section). Work started in a goroutine that outlives the handler is on its own.
 
+```mermaid
+flowchart TD
+    L["<b>Listener</b>"] -->|"Serve accepts a connection"| G1["<b>service goroutine</b><br/>connection 1"]
+    L -->|"and another"| G2["<b>service goroutine</b><br/>connection 2"]
+    G1 --> H1["reads a request,<br/>calls s.Handler"]
+    G2 --> H2["reads a request,<br/>calls s.Handler"]
+    H1 -.-> C1["<b>handlers run concurrently</b><br/>shared state needs a mutex,<br/>an atomic, or no sharing"]
+    H2 -.-> C1
+    H1 -.-> C2["a slow handler holds its goroutine,<br/>and a database connection, an outbound<br/>connection, the request body's memory"]
+    H1 -.-> C3["<b>the handler returning ends the request</b><br/>its context is cancelled. A goroutine<br/>it started is on its own"]
+
+    style G1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style G2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style C1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## `context`: cancellation and deadlines, passed down
 
 A `context.Context` carries three things down a call chain: a **cancellation signal**, an
@@ -99,6 +126,9 @@ flowchart TD
     B["context.Background()<br/>never cancelled"] -.-> X["a helper's own WithTimeout(Background, 30s)"]
     style B fill:#ffe0e0,stroke:#c62828
     style X fill:#ffe0e0,stroke:#c62828
+    style B fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 The convention that makes it work: **every function that does I/O takes a `ctx` as its first

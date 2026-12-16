@@ -89,6 +89,19 @@ matching rows is shown an empty page 9.
 > in v8 (checked in the type declarations of `@tanstack/table-core` 8.21.3); the client-side row
 > model options are spelled differently (`getFilteredRowModel()` in v8).
 
+```mermaid
+flowchart LR
+    CH["the user changes a filter,<br/>the sort or the page size"] --> RST["<b>reset pageIndex to 0</b><br/><i>in the change handler:<br/>manualPagination turns<br/>the automatic reset off</i>"]
+    RST --> ST["your state<br/>filters, sort, pageIndex"]
+    ST --> KEY["the query key"] --> SRV["<b>the server</b> filters,<br/>sorts and paginates"]
+    SRV --> TBL["the table, manual* on<br/>data = this page's rows<br/>rowCount = how many exist"]
+    CH -.->|"forget the reset"| EMPTY["page 9 of a<br/>three-row result:<br/>an empty page"]
+
+    style SRV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style RST fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style EMPTY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 3.4 Counts come from the server
 
 The stats cards need numbers about the whole filtered set, so they need an endpoint that
@@ -146,6 +159,20 @@ Two rules make this correct:
 - **A cursor is a position in one specific ordering of one specific filtered set.** Change the
   filter, the sort, or the page size and every stored cursor points into a list that no longer
   exists. Clear the map and go back to page 1.
+
+```mermaid
+flowchart TD
+    ASK["the user asks for page N"] --> QC{"filters, sort or page size<br/>changed since the map was built?"}
+    QC -->|yes| CLR["<b>clear the map</b><br/>back to page 1"]
+    QC -->|no| HAS{"is page N in the map?"}
+    HAS -->|"yes: reached, or the next one"| GO["fetch with its cursor<br/>record nextCursor for page N+1"]
+    HAS -->|"no: e.g. page 9 from page 3"| NO["<b>can't be asked for</b><br/>nobody has handed you its cursor<br/><i>offer Previous, Next, visited pages</i>"]
+    QC -.->|"yes, but the old map is kept"| BAD["a cursor into a list<br/>that no longer exists"]
+
+    style CLR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NO fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ```go
 // PageCursors maps each reached page to the cursor that fetches it.

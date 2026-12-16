@@ -201,6 +201,25 @@ func (g *Gate) Allow(ctx context.Context, account string) error {
 }
 ```
 
+```mermaid
+flowchart TD
+    ERR["Reserve returned an error"] --> AS{"errors.As finds<br/>an *UpstreamError?"}
+    AS -->|no| UNK
+    AS -->|yes| K{"Kind is KindTransport?"}
+    K -->|"yes: no response"| UNAV
+    K -->|no| RC{"Code in rejectCodes?"}
+    RC -->|"yes, whatever the status"| REJ
+    RC -->|no| ST{"no Code, and Status ≥ 500?"}
+    ST -->|"yes: an error page"| UNAV
+    ST -->|"no: a code we don't know,<br/>or a body we couldn't read"| UNK
+    REJ["<b>ClassRejected</b><br/>the gate fails closed: ErrNotAllowed,<br/>a 4xx that names the reason"]
+    UNAV["<b>ClassUnavailable</b><br/>this gate's policy: fail open,<br/>counted, logged at Warn"]
+    UNK["<b>ClassUnknown</b>, the zero value<br/>counted, logged at Error,<br/>the default decided once"]
+
+    style RC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style UNK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 <details><summary>Rust</summary>
 
 ```rust
@@ -401,6 +420,28 @@ database produced a transient error, and a paid job was destroyed. Unavailable e
 the step retryable ([chapter 4](04-deadlines-and-retries.md)). Only a rejection, or an exhausted
 retry budget, should reach a terminal state with side effects.
 
+```mermaid
+stateDiagram-v2
+    state "running a step" as Step
+    state "retryable" as Retry
+    state "failed, reservation refunded" as Failed
+    [*] --> Step
+    Step --> Step: succeeded, on to the next step
+    Step --> Retry: unavailable
+    Retry --> Step: retry, within the budget
+    Retry --> Failed: retry budget exhausted
+    Step --> Failed: rejected
+    Failed --> [*]
+    note right of Failed
+        The bug sent every error here,
+        a transient one too, and a paid job was destroyed
+    end note
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    classDef bad fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    class Retry good
+    class Failed bad
+```
+
 **A circuit breaker.** A breaker exists to stop calling a dependency that is down. A rejection means
 the dependency is working perfectly, so it shouldn't count towards tripping. With
 [sony/gobreaker](https://github.com/sony/gobreaker), that's the `IsSuccessful` setting, which "is
@@ -429,6 +470,25 @@ caller that gave up says nothing about the dependency's health.
 > matched and the breaker opened on a healthy dependency. Someone had already removed "500" from
 > the list for the same reason. Messages are written for people, and every layer that wraps an
 > error adds words to them. Classify on typed fields.
+
+```mermaid
+flowchart LR
+    subgraph MSG["outage if err.Error() contains 'unavailable' or '500'"]
+        direction TB
+        M1["the dependency sends<br/>a rejection as a 500"] --> M2["your client wraps every 5xx<br/>as 'service unavailable: …'"]
+        M2 --> M3["the message matches"]
+        M3 --> M4["<b>the breaker opens<br/>on a healthy dependency</b>"]
+    end
+    subgraph TYP["IsSuccessful: err is nil, or Classify(err) is ClassRejected"]
+        direction TB
+        T1["the same rejection,<br/>sent as a 500"] --> T2["Classify reads the typed Code:<br/>ClassRejected"]
+        T2 --> T3["<b>counted as a success</b><br/>the dependency is working"]
+    end
+    TYP -.-> EXC["v2's IsExcluded, for a context cancellation:<br/>neither a success nor a failure"]
+
+    style M4 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Matching errors through wrapping
 
@@ -500,6 +560,18 @@ Is ErrBilling: true Is DeadlineExceeded: true
 The `nil` check isn't decoration. The `errors` documentation: "It is invalid for an Unwrap method
 to return an []error containing a nil error value."
 
+```mermaid
+flowchart TD
+    W["the caller's fmt.Errorf with %w"] -->|"Unwrap() error"| UE["<b>*UpstreamError</b><br/>Kind: KindTransport"]
+    UE -->|"Unwrap() []error"| SB["ErrBilling<br/><i>did the billing call fail?</i>"]
+    UE -->|"Unwrap() []error"| DL["context.DeadlineExceeded<br/><i>e.Err: was it a timeout?</i>"]
+    W -.-> EQ["== and a type assertion<br/>see only this outer error"]
+    UE -.-> IS["errors.Is and errors.As walk the whole tree,<br/>pre-order, depth-first: Is ErrBilling true,<br/>Is DeadlineExceeded true"]
+
+    style UE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style EQ fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 The fields earn their place in the log line. `Kind` says where the call failed, which separates "we
 built a bad request" from "the network dropped it" from "they said no" from "they sent something we
 can't read". The path without its query, and a body capped at a few kilobytes, mean the error can be
@@ -553,6 +625,27 @@ func readError(resp *http.Response, service string) error {
 Read into bytes once, then log and parse from the bytes. And make every fallback keep the
 upstream's status, so a failure to parse degrades to "unknown 402", which the classifier can still
 handle deliberately, instead of to "something went wrong", which it can't.
+
+```mermaid
+flowchart LR
+    subgraph TWICE["read the stream twice"]
+        direction TB
+        A1["io.ReadAll(resp.Body)<br/>for the log line: 58 bytes"] --> A2["decode resp.Body for the code:<br/><b>EOF</b>, code empty"]
+        A2 --> A3["a generic error with no status"]
+        A3 --> A4["the classifier: unavailable"]
+        A4 --> A5["<b>a fail-open gate allows<br/>every rejection</b>"]
+    end
+    subgraph ONCE["readError: read once, into bytes"]
+        direction TB
+        B1["io.ReadAll(io.LimitReader(resp.Body, maxErrBody))"] --> B2["log from the bytes,<br/>parse from the bytes"]
+        B2 --> B3{"code parsed?"}
+        B3 -->|yes| B4["KindStatus, with the provider's code"]
+        B3 -->|no| B5["<b>KindDecode, status kept</b><br/>an 'unknown 402' the classifier<br/>can handle deliberately"]
+    end
+
+    style A5 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style B5 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 <details><summary>Rust</summary>
 

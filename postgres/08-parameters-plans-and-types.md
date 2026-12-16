@@ -67,6 +67,23 @@ extended protocol." Exec mode keeps values out of the SQL text and still works t
 transaction-mode pooler, because the unnamed statement is created and used within one round
 trip. What you give up is plan caching, and the generic-plan switch below goes with it.
 
+```mermaid
+sequenceDiagram
+    participant APP as app: pgx, CacheStatement
+    participant PB as PgBouncer, transaction mode
+    participant S1 as server connection 1
+    participant S2 as server connection 2
+    APP->>PB: transaction 1
+    PB->>S1: Parse (a named statement), Bind, Execute
+    Note over S1: the named statement is state<br/>on this session only
+    APP->>PB: transaction 2, reusing the cached statement
+    rect rgba(255, 143, 163, 0.18)
+    PB->>S2: Bind, Execute: a name this session never saw
+    S2-->>APP: prepared statement #quot;…#quot; does not exist (26000)
+    end
+    Note over APP,S2: Exec mode: the unnamed statement, created and used within one round trip
+```
+
 Two smaller things worth knowing:
 
 - **No parameters can mean no prepare.** pgx sends a query with zero arguments over the
@@ -98,6 +115,19 @@ And how the server picks between them:
 So a query can be planned with real values for its first five runs on a connection and
 then switch to a plan that sees only `$1`. A plan that depends on the *value* can
 change on the sixth run.
+
+```mermaid
+flowchart TD
+    E["execution n of a prepared<br/>statement on one connection"] --> F{"n ≤ 5?"}
+    F -->|yes| CU["<b>custom plan</b><br/>planned with this<br/>call's values"]
+    F -->|no| G{"generic plan's estimated cost<br/>not much higher than the<br/>average custom-plan cost?"}
+    G -->|no| CU
+    G -->|yes| GE["<b>generic plan</b><br/>the same for every execution,<br/>sees only $1"]
+    GE -.-> V["a plan that depends on the <b>value</b><br/>can change on the sixth run"]
+
+    style GE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style V fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Partial indexes need the value
 
@@ -172,6 +202,17 @@ parameter got its type. The fix is to say what `$1` is:
 WHERE created_at < $1::timestamptz + interval '1 day'
 ```
 
+```mermaid
+flowchart LR
+    A["$1 + interval '1 day'<br/><i>$1 has no declared type</i>"] -->|"one operand unknown:<br/>assume the other's type"| B["$1 is typed<br/>as <b>interval</b>"]
+    B --> C["interval + interval<br/>= interval"]
+    C --> D["<b>ERROR: operator does not exist</b><br/>timestamp with time zone &lt; interval<br/><i>points at the &lt;</i>"]
+    B -.-> FIX["the cause is the +, one step earlier.<br/>Fix: $1::timestamptz + interval '1 day'"]
+
+    style D fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** "Add a cast" can look like noise, a workaround for a fussy
 > database. It isn't. An untyped parameter is a hole in the query, and PostgreSQL fills
 > it by local rules that don't know what you meant. Casting parameters at the point of
@@ -211,6 +252,16 @@ first read as London midnight, then shown as New York wall-clock time, the oppos
 direction. `'2024-06-01'::date::timestamp AT TIME ZONE 'America/New_York'` gave 1 June 04:00
 UTC, the right boundary. Pass the zone by name (`'America/New_York'`), not as a fixed offset,
 so dates either side of a daylight-saving change each get their own offset.
+
+```mermaid
+flowchart LR
+    D["'2024-06-01'::date"] -->|"::timestamp<br/>a wall clock, no zone yet"| W["1 June 00:00,<br/>wall clock"]
+    W -->|"AT TIME ZONE<br/>'America/New_York'"| OK["<b>1 June 04:00 UTC</b><br/>the right boundary"]
+    D -->|"AT TIME ZONE 'America/New_York'<br/>directly, session in Europe/London"| BAD["<b>2024-05-31 19:00:00</b><br/>read as London midnight,<br/>shown as New York wall-clock time"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 The client side has its own trap. In JavaScript, `new Date('2024-06-01')` is UTC midnight,
 but `new Date('2024-06-01T00:00')` is local midnight. MDN

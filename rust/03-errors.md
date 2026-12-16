@@ -66,6 +66,17 @@ defined in the From trait in the standard library". So if your function returns
 result turns the `io::Error` into a `MyError` automatically. That conversion is the hook
 both libraries in §3.4 hang off.
 
+```mermaid
+flowchart TD
+    Q["f()?<br/><i>f returns a Result</i>"] --> R{"Ok or Err?"}
+    R -->|"Ok(v)"| V["evaluates to <b>v</b><br/>the function carries on"]
+    R -->|"Err(e)"| F["<b>From::from(e)</b><br/>converted to this function's error type<br/><i>io::Error → MyError, if MyError<br/>implements From&lt;io::Error&gt;</i>"]
+    F --> RET["return Err from the<br/>current function, right now"]
+    RET -.-> GO["Go's if err != nil { return … },<br/>minus the conversion"]
+
+    style F fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 3.3 What an error type is
 
 In Go, an error is anything with an `Error() string` method, and wrapping is the
@@ -239,6 +250,18 @@ and `handle.await` returned an error whose `is_panic()` was true, while `main` c
 > easy, [chapter 7 §7.6](07-concurrency-patterns.md#76-waiting-for-a-group-joinset-versus-waitgroup-and-errgroup)),
 > or decide that a panic anywhere should be fatal and set `panic = 'abort'`.
 
+```mermaid
+flowchart TD
+    P["panic! in a tokio task"] --> C["caught by the runtime<br/><i>main carries on</i>"]
+    C --> A{"does anyone await<br/>the JoinHandle?"}
+    A -->|yes| J["handle.await returns a JoinError<br/>with is_panic() true<br/><b>the caller can act on it</b>"]
+    A -->|no| G["<b>printed to stderr, task gone</b><br/>that connection stops being served<br/>and nothing else notices"]
+    G -.-> FIX["await your handles (a JoinSet),<br/>or set panic = 'abort'<br/>so any panic is fatal"]
+
+    style J fill:#1b4332,stroke:#95d5b2,color:#fff
+    style G fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 Panics also interact with locks. If a thread panics while holding a `std::sync::Mutex`,
 the mutex becomes **poisoned**, and later `lock()` calls return an error, because the data
 "is likely tainted (some invariant is not being upheld)"
@@ -303,6 +326,17 @@ doesn't mean "a device can be created". The defences are to probe for the option
 features a library silently relies on before choosing it, and, where the library's API
 allows, to do the fallible setup yourself and hand it the result, so every failure is an
 `Err` you can route to the next backend.
+
+```mermaid
+flowchart TD
+    G["set up the preferred backend<br/>(GPU)"] --> S{"how does a setup<br/>step fail?"}
+    S -->|"returns Err"| CPU["your code gets control:<br/><b>fall back to the CPU backend</b>"]
+    S -->|"a dependency unwraps<br/>inside its own initialisation"| AB["<b>panic = abort</b><br/>the instance traps: no destructors,<br/>nothing caught, the fallback never runs"]
+    AB -.-> DEF["defences: probe the optional features<br/>a library relies on before choosing it,<br/>and do the fallible setup yourself<br/>where its API allows"]
+
+    style CPU fill:#1b4332,stroke:#95d5b2,color:#fff
+    style AB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### Where a panic leaves no trace: native daemons
 

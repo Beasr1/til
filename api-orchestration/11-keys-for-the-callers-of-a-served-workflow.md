@@ -410,6 +410,20 @@ The server keeps two things of a key: its SHA-256, and its first 8 characters. I
 key. The key exists in clear in exactly two places: the response that made it, and wherever the
 caller put it after that.
 
+```mermaid
+flowchart LR
+    RND["<b>32 bytes</b><br/>from the operating<br/>system's CSPRNG"] --> ENC["<b>encoded</b><br/>43 characters"]
+    ENC --> KEY["<b>the key</b><br/>cnd_ + those 43"]
+    KEY -->|"in the response<br/>that made it"| SHOWN["<b>shown once</b><br/><i>then only wherever<br/>the caller put it</i>"]
+    KEY --> HASH["SHA-256"]
+    HASH --> DB[("<b>what the server keeps</b><br/>its SHA-256, to find it by<br/>its first 8 characters,<br/>to tell keys apart")]
+    KEY -->|"first 8 characters"| DB
+    KEY -.-> NEVER["the key itself:<br/>never kept"]
+
+    style DB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SHOWN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 That's the rule on Stripe's page too. Making a key ends with "Save the key value. You can't
 retrieve it later", and "When you create a secret key in live mode, Stripe displays it one time
 before you save it. Copy the key before you save it because you can't reveal it later." A lost key
@@ -699,6 +713,20 @@ Www-Authenticate: Bearer realm="serve", error="invalid_token"
 Notice what `letIn` doesn't ask: whether the workflow exists. A key belongs to one workflow, so
 "a key of this workflow" is false alike for a workflow that has other keys and for one that isn't
 there, and the check never forms the question whose answer would differ.
+
+```mermaid
+flowchart TD
+    REQ["a request to a served URL"] --> AUTH{"an Authorization<br/>header at all?"}
+    AUTH -->|"none"| NONE["401, its challenge without an error<br/><i>it sent nothing, which it knows</i>"]
+    AUTH -->|"yes"| PFX{"Bearer, and<br/>starts cnd_?"}
+    PFX -->|"no: the engine's API token,<br/>or anything else"| SAME
+    PFX -->|"yes"| LOOK{"hash it and look it up:<br/>a key of the workflow the URL names,<br/>not revoked, not past its expiry?"}
+    LOOK -->|"yes"| RUN(["a run starts"])
+    LOOK -->|"no, for any reason"| SAME["<b>the same 401</b><br/>error=#quot;invalid_token#quot;<br/><i>the same bytes for every reason</i>"]
+    PFX -.-> NODB["refused without<br/>asking the database"]
+
+    style SAME fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 **Where the sources pull apart.** RFC 6750 has a third code, `insufficient_scope`: "The request
 requires higher privileges than provided by the access token. The resource server SHOULD respond
@@ -1138,6 +1166,29 @@ Expiry stops it at a time chosen in advance. Neither deletes anything.
 Revoking an expiring key stops it early. Revoking one already stopped changes nothing, so an
 expired key stays expired and its record keeps saying it stopped on schedule.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "active" as Active
+    state "expiring" as Expiring
+    state "expired" as Expired
+    state "revoked" as Revoked
+    [*] --> Active: made, or made by a rotation
+    Active --> Expiring: rotated, with an overlap
+    Active --> Expired: rotated, no overlap
+    Expiring --> Expired: its expiry passes
+    Active --> Revoked: revoked by hand
+    Expiring --> Revoked: revoked, stopped early
+    Expired --> Expired: revoked, nothing changes
+    note right of Revoked
+        stopped keys are kept, never deleted
+        runs still point at them
+    end note
+    classDef works fill:#1b4332,stroke:#95d5b2,color:#fff
+    class Active works
+    class Expiring works
+```
+
 Two things need the record. The first is audit: who could call this workflow last March, and when
 did they stop? A deleted key answers neither. The second is the runs. Each run of a served workflow
 records the key it came with, and in Conduit that's a database foreign key from the run to the key,
@@ -1180,6 +1231,25 @@ it, before anyone could copy it.
 > the dialog can be re-rendered away by the data the dialog just changed. The fix is to lift it:
 > the panel keeps "the key being rotated" in its own state and renders the dialog itself, keyed by
 > the key's id, so the list can be fetched again, reordered or emptied while the dialog stays.
+
+```mermaid
+flowchart LR
+    subgraph INROW["the dialog inside its key's row"]
+        direction TB
+        R1["Rotate: the new key is<br/>shown in the dialog"] --> R2["the list is fetched again"]
+        R2 --> R3["the old key is expiring,<br/>so its row renders<br/>without Rotate"]
+        R3 --> R4["the dialog belonged to<br/>that button: it unmounts"]
+        R4 --> R5["<b>the new key goes with it</b><br/>it exists nowhere else"]
+    end
+    subgraph LIFTED["the dialog lifted to the panel"]
+        direction TB
+        L1["the panel keeps 'the key being rotated'<br/>in its own state and renders the dialog,<br/>keyed by the key's id"] --> L2["the list is fetched again,<br/>reordered or emptied"]
+        L2 --> L3["<b>the dialog stays</b>"]
+    end
+
+    style R5 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style L3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The second half of the trap is forgetting the key. The dialog must drop it once it has closed,
 however it closed: Escape, a click outside, the close button, or Done. Base UI's

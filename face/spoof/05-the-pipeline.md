@@ -45,6 +45,18 @@ The second failure is self-correcting; the first is not. A missed detection is
 indistinguishable from a rejection as far as the user is concerned, and no classifier ever
 gets the chance to weigh in.
 
+```mermaid
+flowchart TD
+    T{"detector score threshold"}
+    T -->|"too high"| MISS["real face missed"]
+    MISS --> BLK["<b>genuine user blocked outright</b><br/>no classifier ever gets to weigh in —<br/>to the user, it's a rejection"]
+    T -->|"too low"| FD["false detection"]
+    FD --> WALL["the classifier gets a patch of wall<br/>and <b>rejects it</b> — self-correcting"]
+
+    style BLK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WALL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** Detectors get noticeably less confident on **tightly cropped
 > faces** — a head that fills the frame with the crown and chin cut off scores lower than
 > the same face at conversational distance. Which is unfortunate, because a phone held at
@@ -102,6 +114,17 @@ Two options:
 Option 2 is generally right for these models, because they were never trained on synthetic
 black borders. A patch that's 100% real pixels at a smaller-than-ideal margin is closer to
 the training distribution than a patch at the nominal margin with a black void in it.
+
+```mermaid
+flowchart LR
+    OV["expanded box runs<br/>off the frame"] --> PAD["<b>pad</b><br/>fill the missing region,<br/>usually black"]
+    OV --> CL["<b>clamp, then shift</b><br/>shrink the expansion to fit,<br/>move the box back inside"]
+    PAD --> P1["nominal margin,<br/>with a black void in it<br/><i>never seen in training</i>"]
+    CL --> C1["<b>100% real pixels</b><br/>at a smaller-than-ideal margin<br/><i>closer to the training distribution</i>"]
+
+    style P1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The standard formulation, as used by the Silent-Face lineage:
 

@@ -126,6 +126,23 @@ validity. Six live at once is the steady state of those two numbers, and it is t
 answer to "how many" for this scheme: not hundreds, and not three — six, because a long
 validity period and a steady issuance rate multiply.
 
+The six from the table, drawn to scale, one bar per 13-year validity period:
+
+```
+                        2013  2016  2019  2022  2025  2028  2031  2034  2037
+                        │     │     │     │     │     │     │     │     │
+  O=Emirates Identity Authority, OU=PRIDC
+    SN=5                  ├─────────────────────────┤
+    SN=6                        ├─────────────────────────┤
+    SN=7                              ├─────────────────────────┤
+  O=Identity And Citizenship Authority, OU=Identity
+    serialNumber=1                   ├─────────────────────────┤            ┐ byte-identical DN,
+    serialNumber=1                       ├─────────────────────────┤        ┘ different keys
+    serialNumber=4                             ├─────────────────────────┤
+                                               └────┘
+                                               all six live
+```
+
 ## 4.3 How each one updates
 
 | Chain | Who publishes | Cadence | How you get it |
@@ -221,6 +238,22 @@ The honest trade, because "self-updating" is not free:
 >   isn't a decision.
 > - **Treat the store as reviewable state.** An anchor appearing in your store should be as
 >   visible as a dependency being added.
+
+```mermaid
+flowchart TD
+    F["fetch the anchor set"] --> OKQ{"did the fetch succeed?"}
+    OKQ -->|no| KEEP["keep the <b>last good set</b>, and alert"]
+    OKQ -.->|never| EMPTY["start with an <b>empty store</b><br/><i>'no anchors' and 'untrusted'<br/>produce the same error</i>"]
+    OKQ -->|yes| SQ{"a signed bundle?<br/><i>LOTL, ICAO master list</i>"}
+    SQ -->|yes| VS{"signature verifies under<br/>a <b>pinned signer</b>?"}
+    VS -->|no| REF["refuse it"]
+    VS -->|yes| USE["<b>adopt it</b><br/><i>as visible as a dependency being added</i>"]
+    SQ -->|"no — plain HTTPS JSON"| WEB["your anchor for the anchors<br/>is the <b>web PKI</b><br/><i>for two certificates, pin by hand instead</i>"]
+
+    style USE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style EMPTY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WEB fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.7 The Android attestation case, concretely
 
@@ -323,6 +356,19 @@ builds one — "if more than one chain is possible, only one is taken" (§2.4). 
   Cross-signed intermediates are exactly where this bites — which is another reason to pin on
   SPKI, since both cross-signed variants then satisfy the list identically.
 
+```mermaid
+flowchart LR
+    BUN["the bundle the peer sent<br/><i>a hint, in attacker-controlled order</i>"] --> VER["your verifier<br/>builds and validates"]
+    BUN -.->|"allow-list applied to<br/>the second certificate sent"| BAD["checking <b>attacker-controlled<br/>ordering</b>"]
+    VER -->|"Go: <b>all</b> the chains it found"| GO["at least one returned chain<br/>satisfies the allow-list →<br/><b>proceed on that chain</b>"]
+    VER -->|"OpenSSL: <b>one</b> chain"| OSSL["can fail the allow-list while a<br/>conforming path existed<br/><i>'unapproved issuer' that is really<br/>'unlucky path choice'</i>"]
+    OSSL -.-> SPKI["pin on SPKI: both cross-signed<br/>variants satisfy the list identically"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GO fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OSSL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ### When an allow-list is the wrong tool
 
 It assumes intermediates are **few and stable**. Where they aren't, it is actively harmful.
@@ -407,6 +453,21 @@ this is the cheaper way to get it. And the error quality is not a small thing: "
 to our root, but the issuing CA is not on our approved list" is a message that tells an
 operator exactly what happened and what to do, where `unable to get local issuer certificate`
 tells them nothing (§2.5).
+
+The whole of §4.4 and §4.8 as one decision:
+
+```mermaid
+flowchart TD
+    Q1{"do you want to approve<br/>each issuing CA explicitly?"}
+    Q1 -->|no| ROOT["<b>anchor at the root only</b><br/>new issuing CAs work without you"]
+    Q1 -->|yes| Q2{"are the intermediates<br/>few and stable?"}
+    Q2 -->|yes| AL["<b>anchor at the roots, then<br/>allow-list the built path</b><br/>full validation, explicit approval,<br/>a distinguishable failure"]
+    Q2 -->|"no — e.g. RKP attestation keys"| PROP["<b>constrain properties, not identities</b><br/>ProvisioningMethod, security level,<br/>boot state, app identity"]
+    AL -.->|"rather than"| PINI["anchor at the intermediates<br/><i>the same effort, and nothing<br/>above them is checked any more</i>"]
+
+    style AL fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PINI fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Check yourself
 

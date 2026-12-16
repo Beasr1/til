@@ -51,6 +51,23 @@ Then it checks whether it needs the network at all:
 
 That last row is the important one for real performance, and §10.6 comes back to it.
 
+```mermaid
+flowchart TD
+    ENTER["you press Enter"] --> URL{"is it a URL?"}
+    URL -->|no| SEARCH["it becomes a search"]
+    URL -->|yes| HSTS["HSTS: an http:// URL for an<br/>HTTPS-only site becomes https://"]
+    HSTS --> CACHE{"a fresh copy in<br/>the HTTP cache?"}
+    CACHE -->|yes| USE(["<b>use it: no request at all</b>"])
+    CACHE -->|"no, or it needs revalidating"| CONN{"already a connection<br/>to this host?"}
+    CONN -->|yes| SKIP["<b>steps 2–4 skipped entirely</b>"]
+    CONN -->|no| COLD["2. DNS, 3. TCP, 4. TLS"]
+    SKIP --> REQ["5. send the HTTP request"]
+    COLD --> REQ
+
+    style USE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SKIP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 10.3 DNS: finding the server
 
 The browser needs an IP address for `example.com`. DNS is a distributed, hierarchical,

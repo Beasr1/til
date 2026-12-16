@@ -47,6 +47,24 @@ The second line is the expensive one. The next caller to borrow that client runs
 transaction it didn't start: its writes aren't visible to anyone until something on that
 client happens to commit, and any locks it takes stay held.
 
+```mermaid
+sequenceDiagram
+    participant APP as app code
+    participant POOL as pool.query
+    participant C1 as the client that got BEGIN
+    participant CX as other clients in the pool
+    APP->>POOL: pool.query('BEGIN')
+    POOL->>C1: BEGIN
+    Note over C1: back in the pool,<br/>inside an open transaction
+    APP->>POOL: pool.query('INSERT INTO t VALUES (1)')
+    POOL->>CX: INSERT on a client with no BEGIN: it autocommits
+    APP->>POOL: pool.query('ROLLBACK')
+    POOL->>CX: ROLLBACK goes elsewhere, not to the BEGIN client
+    rect rgba(255, 143, 163, 0.18)
+    Note over C1,CX: rows in t: 1. Connections idle in transaction: 1.<br/>The next caller to borrow that client runs inside a transaction it didn't start
+    end
+```
+
 Two cheap defences on the server side, neither a fix:
 
 - `idle_in_transaction_session_timeout` ends a session that sits idle inside a transaction
@@ -235,6 +253,24 @@ next connect: timeout exceeded when trying to connect
 Each timeout leaks one slot for good. Add a retry wrapper that asks again straight away and
 the pool drains faster under exactly the load that caused the first timeout.
 
+```mermaid
+sequenceDiagram
+    participant CALL as caller
+    participant POOL as pool of one
+    participant HOLD as current holder
+    Note over POOL,HOLD: the only client is checked out
+    CALL->>POOL: Promise.race([pool.connect(), timeout(100)])
+    Note over CALL: the timer wins: race: timed out.<br/>The caller moves on, pool.connect() is still pending
+    HOLD->>POOL: release
+    rect rgba(255, 143, 163, 0.18)
+    Note over POOL: the pending pool.connect() resolves with a client<br/>nobody holds and nobody will release
+    Note over POOL: after release: total=1 idle=0 waiting=0
+    end
+    CALL->>POOL: next connect
+    POOL-->>CALL: timeout exceeded when trying to connect
+    Note over CALL,POOL: fix: the pool's own timeout, which removes the waiter from the queue
+```
+
 The fix is to use the pool's own timeout, which removes the waiter from the queue when it
 fires. In node-postgres that's `connectionTimeoutMillis` (its default, 0, means no timeout).
 In pgx the acquisition takes a `context.Context`, so a deadline on the context bounds the wait.
@@ -274,6 +310,17 @@ The fourth way is a deadlock inside the application. A transaction holds connect
 part-way through, calls a helper that does its own read through the pool, which needs
 connection B. With N concurrent transactions on a pool of N, every connection is held by a
 transaction waiting for a second one. Nobody can proceed until something times out.
+
+```
+  a pool of N connections, N concurrent transactions
+
+  connection 1   held by transaction 1  ──►  its helper asks the pool for connection B  ─┐
+  connection 2   held by transaction 2  ──►  its helper asks the pool for connection B  ─┤
+  …                                                                                      ├──► none is free:
+  connection N   held by transaction N  ──►  its helper asks the pool for connection B  ─┘    nobody proceeds
+                                                                                              until something
+                                                                                              times out
+```
 
 It gets much more likely with chapter 11's locks. A transaction that waits for an advisory
 lock still holds its connection while it waits, so the lock queue fills the pool, and the

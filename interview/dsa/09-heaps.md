@@ -111,6 +111,17 @@ Find the k-th largest element of an array (or the k largest, or the k most frequ
 > stream ends, the shortlist is the k largest, and its minimum, at the root, is the k-th largest.
 > The same logic says: k smallest → max-heap. Remember the question, not the rule.
 
+```mermaid
+flowchart TD
+    Q["a shortlist of the k best so far<br/><i>each arrival: is this better than<br/>the worst thing on my shortlist?</i>"] --> W{"which element is<br/>the shortlist's worst?"}
+    W -->|"want the k largest"| MINH["worst = the smallest<br/>→ <b>min-heap</b>"]
+    W -->|"want the k smallest"| MAXH["worst = the largest<br/>→ <b>max-heap</b>"]
+    MINH -.-> END1["when the stream ends,<br/>the root is the k-th largest"]
+
+    style MINH fill:#264653,stroke:#8ecae6,color:#fff
+    style MAXH fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 ```go
 func findKthLargest(nums []int, k int) int {
 	h := &MinHeap{}
@@ -306,6 +317,20 @@ add   push −x to lo   move lo's max to hi   rebalance?           lo (as values
 3     lo {1, 3}       lo {1}, hi {2, 3}     hi bigger → move 2   {1, 2}           {3}    2
 ```
 
+```
+after adding 1, 2, 3
+
+    lo: max-heap, smaller half   hi: min-heap, larger half
+    ┌─────────────────────┐      ┌─────────────────────┐
+    │  1         top: 2   │  ≤   │  top: 3             │
+    └─────────────────────┘      └─────────────────────┘
+                     ▲                ▲
+                     └─ the boundary ─┘
+
+sizes 2 and 1: lo holds the extra one, so the median is lo's top, 2
+equal sizes: the median is the average of the two tops
+```
+
 **Complexity:** O(log n) per `AddNum`, O(1) per `FindMedian`.
 
 > ⚠️ **Negating overflows at the extremes.** `−x` for the most negative integer is itself in
@@ -320,6 +345,16 @@ pop the smallest, append it to the output, push that list's next element. Every 
 and out once, at O(log k) each: **O(N log k)**. Merging pairwise in sequence would cost O(Nk).
 It's the same shape as the external merge sort that databases use when a sort doesn't fit in
 memory.
+
+```mermaid
+flowchart LR
+    LISTS["k sorted lists"] -->|"to start: each list's head"| H[("<b>min-heap</b><br/>the k current heads")]
+    H -->|"pop the smallest<br/>O(log k)"| OUT["append it<br/>to the output"]
+    OUT -->|"push that list's next element<br/>O(log k)"| H
+    OUT -.-> COST["every element in and out once:<br/><b>O(N log k)</b><br/><i>pairwise merging: O(Nk)</i>"]
+
+    style COST fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The other heap technique worth knowing, **lazy deletion**, appears in Dijkstra
 ([file 10 §10.5](10-graphs.md#105-weighted-shortest-paths-dijkstra)): rather than finding and

@@ -105,6 +105,23 @@ that is fading out can't be clicked or focused, even though you can still see it
 button, and `focus()` didn't move focus to it. That's what you want — no clicks on a
 disappearing dialog.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "<b>hidden</b><br/>display: none" as Hidden
+    state "<b>entering</b><br/>opacity 0 → 1, display: block<br/>starts from @starting-style" as Entering
+    state "<b>shown</b><br/>display: block, opacity 1" as Shown
+    state "<b>exiting</b><br/>opacity 1 → 0, display still block<br/>kept by display … allow-discrete<br/>inert: no clicks, no focus" as Exiting
+    Hidden --> Entering: .hidden removed
+    Entering --> Shown: transition ends
+    Shown --> Exiting: .hidden added
+    Exiting --> Hidden: display flips to none at the very end
+
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    class Entering good
+    class Exiting good
+```
+
 > ⚠️ The `transition` shorthand resets `transition-behavior` like any other longhand (file 01
 > §1.2). A rule like `.panel.fast { transition: opacity 0.1s }` written to speed up one case
 > also turns `allow-discrete` off, and that case loses its exit animation. I confirmed the
@@ -196,6 +213,22 @@ styled with browser defaults (`opacity: 1`). When the sheet lands, opacity chang
 and that is a perfectly valid style change: the exit transition fires. The user sees the
 element sitting there at full opacity for 1.5s, then fading away, on a page where nothing
 was ever shown.
+
+```mermaid
+flowchart LR
+    subgraph WARM["warm load: the sheet is there the first time the element is styled"]
+        direction TB
+        W1["first style computation<br/>opacity 0, from the sheet"] --> W2["<b>no change,<br/>no transition</b>"]
+    end
+    subgraph COLD["cold load: styles computed before the sheet arrives"]
+        direction TB
+        C1["first style computation<br/>opacity 1, a browser default"] --> C2["the sheet lands<br/>opacity 0"]
+        C2 --> C3["<b>1 → 0 is a valid change:<br/>the exit transition fires</b><br/><i>full opacity for 1.5s, then a fade</i>"]
+    end
+
+    style W2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style C3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 When can styles be computed before the sheet? Anything that lets rendering or a script run
 ahead of it:

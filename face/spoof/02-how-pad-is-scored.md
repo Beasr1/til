@@ -125,6 +125,27 @@ It's a useful single-number summary of a *score distribution* and a bad summary 
 Use EER to compare models' raw separating power. Never quote it as expected production
 performance.
 
+The difference between HTER and EER is *when* the threshold gets chosen:
+
+```mermaid
+flowchart LR
+    subgraph HT["HTER — the honest protocol"]
+        direction TB
+        DEV["development set"] --> FIXT["fix the threshold"]
+        FIXT --> APPLY["apply it <b>unchanged</b><br/>to the test set"]
+        APPLY --> HR["<b>HTER</b><br/>mimics deployment: threshold<br/>chosen before seeing the attacks"]
+    end
+    subgraph EE["EER — threshold with hindsight"]
+        direction TB
+        TS["the test set, with its labels"] --> SWEEP["sweep the threshold"]
+        SWEEP --> PICK["stop where APCER = BPCER"]
+        PICK --> ER["<b>EER</b><br/>always optimistic relative<br/>to a real deployment"]
+    end
+
+    style HR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ER fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 2.6 AUC, and what it hides
 
 **AUC** — *Area Under the ROC Curve*. One number in [0.5, 1], and the figure most PAD papers

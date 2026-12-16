@@ -19,6 +19,24 @@ they may get none. Now make it worse: halfway through the retry, a deploy kills 
 process. When a new process starts, which steps of the run happened, which half-happened, and
 which should run again?
 
+```mermaid
+sequenceDiagram
+    participant E as Engine
+    participant C as CRM
+    alt the request never arrived
+        E-xC: POST the summary
+        Note over E: ten seconds, then a timeout
+    else the response got lost on the way back
+        E->>C: POST the summary
+        C->>C: create the record
+        C--xE: 201 Created
+        Note over E: ten seconds, then a timeout
+    end
+    rect rgba(255, 143, 163, 0.18)
+    Note over E,C: the engine sees the same timeout either way<br/>retry → maybe two summaries · give up → maybe none
+    end
+```
+
 [go-services file 04](../go-services/04-deadlines-and-retries.md) answers the retry question
 for one call inside one request. This chapter is about what changes when the thing being
 retried is one **step** inside a **run**. Three things change:
@@ -50,6 +68,25 @@ So the unit of retry is the step. The scheduler from [file 02](02-graphs-and-sch
 keeps each finished step's result in the run's data document
 ([file 03 §3.2](03-mapping-data-between-steps.md#32-the-runs-data-document)), and a retry of
 `crm` reuses `user`, `orders` and `prefs` exactly as they were.
+
+```mermaid
+flowchart LR
+    F["crm fails"]
+    subgraph RUN["retry the run"]
+        direction TB
+        R1["user, orders and prefs<br/>run again"] --> R2["crm posts again"]
+        R1 -.-> RX["wasted work at best<br/><i>at worst different data, and a summary<br/>that matches neither attempt's view.<br/>An earlier side effect happens again</i>"]
+    end
+    subgraph STEP["retry the step"]
+        direction TB
+        S1[("the run's data document<br/>user, orders and prefs,<br/>exactly as they were")] --> S2["<b>crm runs again</b><br/>on the same results"]
+    end
+    F --> R1
+    F --> S1
+
+    style RX fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The same reasoning gives a second rule: **build a step's request once, and send that same
 request on every attempt.** A mapping that reads the clock or generates an identifier produces
@@ -135,6 +172,26 @@ The error bodies in the draft's examples are problem details
 once. A body that changes between attempts, because a mapping stamped the time into it, turns a
 safe retry into an error.
 
+```mermaid
+sequenceDiagram
+    participant E as Engine
+    participant U as Upstream
+    E->>U: POST, Idempotency-Key: K
+    U->>U: process it, store K with a fingerprint<br/>of the request and the outcome
+    U--xE: the response is lost
+    alt the same request again
+        E->>U: POST, Idempotency-Key: K, the same body
+        rect rgba(149, 213, 178, 0.18)
+        U-->>E: the stored outcome — nothing runs twice
+        end
+    else a body that changed, because a mapping stamped the time into it
+        E->>U: POST, Idempotency-Key: K, a different body
+        rect rgba(255, 143, 163, 0.18)
+        U-->>E: 422 Unprocessable Content
+        end
+    end
+```
+
 > ⚠️ **The draft's value is quoted.** It defines `Idempotency-Key` as a Structured Field
 > String, so its examples read `Idempotency-Key: "8e03978e-40d5-43e8-bc93-6894a57f9324"`, quotes
 > included. Many APIs that predate the draft document a bare token instead. Send what each
@@ -193,6 +250,24 @@ So someone has to declare it. A sound default for an engine whose users type in 
 - Otherwise fail the step as *outcome unknown*, which is a different state from *failed*, and
   leave the decision to a person or a reconciliation step that can ask the upstream what
   happened.
+
+The table and the default, as one decision:
+
+```mermaid
+flowchart TD
+    FAIL{"an attempt failed —<br/>did the request take effect?"}
+    FAIL -->|"no: connection refused,<br/>DNS failure"| RETRY["<b>retry</b>"]
+    FAIL -->|"almost certainly not:<br/>429, 503"| LATER["usually retry,<br/>after Retry-After (§4.4)"]
+    FAIL -->|"no, and the answer is final:<br/>other 4xx"| STOP["don't retry"]
+    FAIL -->|"unknown: a timeout or reset after sending,<br/>cancelled after sending, 502, 504"| METHOD{"GET, HEAD, OPTIONS,<br/>PUT or DELETE?"}
+    METHOD -->|"yes: idempotent by definition"| RETRY
+    METHOD -->|"no: POST or PATCH"| SAFE{"is the step marked<br/>safe to repeat?"}
+    SAFE -->|"yes: the upstream honours keys,<br/>or it's an upsert on a natural key"| RETRY
+    SAFE -->|no| UNK["<b>outcome unknown</b><br/>a different state from failed:<br/>a person or a reconciliation step decides"]
+
+    style RETRY fill:#1b4332,stroke:#95d5b2,color:#fff
+    style UNK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.4 Honouring `Retry-After`
 
@@ -690,6 +765,34 @@ caller is waiting on a request-style run, the time left in the run. That's go-se
 applied at two levels. The time left in the step is the `budget` argument in §4.4's `Delay`,
 which is what lets it give up instead of sleeping past the end.
 
+Put together, §4.3 to §4.5 give a step these states:
+
+```mermaid
+stateDiagram-v2
+    state "attempt" as Attempt
+    state "wait" as Wait
+    state "succeeded" as Succeeded
+    state "failed" as Failed
+    state "outcome unknown" as Unknown
+    [*] --> Attempt
+    Attempt --> Succeeded: success
+    Attempt --> Wait: a failure it may retry (§4.3)
+    Wait --> Attempt: after the delay (§4.4)
+    Attempt --> Failed: a final answer, such as another 4xx
+    Wait --> Failed: the step's time runs out, or Retry-After asks for more than is left
+    Attempt --> Unknown: ambiguous, and not safe to repeat
+    Succeeded --> [*]
+    Failed --> [*]
+    Unknown --> [*]
+    note right of Attempt
+        its timeout: the smallest of the per-attempt limit,
+        the time left in the step and, when a caller
+        is waiting, the time left in the run
+    end note
+    classDef warn fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class Unknown warn
+```
+
 ## 4.6 How much of a run survives a crash
 
 The engine process will die mid-run: a deploy, an out-of-memory kill, a lost node. What
@@ -742,9 +845,9 @@ sequenceDiagram
     rect rgb(255, 225, 225)
     Note over E: process dies before the result is written
     end
-    Note over E,D: a new process resumes run-7f3a; crm has no recorded result
+    Note over E,D: a new process resumes run-7f3a#59; crm has no recorded result
     E->>C: POST /summaries, Idempotency-Key: run-7f3a/crm
-    C-->>E: 201 Created, the stored response; no second summary
+    C-->>E: 201 Created, the stored response#59; no second summary
     E->>D: record crm's result
 ```
 
@@ -870,6 +973,25 @@ workflow with no run timeout, "there is no finite TTL that guarantees safety." M
 page lists the rest: decide which component owns deletion; write the payload before publishing
 the reference, never after; expect duplicate references when retries are involved; and keep the
 store available for as long as any reference to it might be read.
+
+```mermaid
+flowchart LR
+    subgraph WITHOUT["without a claim check"]
+        direction TB
+        W1["orders' 30 MB body"] --> W2["a results row,<br/>or the event history"]
+        W2 -.-> W3["level 2: read back on every resume<br/>level 4, Temporal: errors at 2 MB a payload"]
+    end
+    subgraph WITH["with a claim check"]
+        direction TB
+        C1["orders' 30 MB body"] -->|"1. write it first"| C2[("object store")]
+        C1 -->|"2. then a small reference"| C3["<b>the run's data document</b><br/>$claim, sha256, bytes"]
+        C2 -.-> C4["<b>the lifecycle is yours</b><br/>who deletes it, and when?<br/>orphaned if a request fails<br/>after the upload"]
+    end
+
+    style W3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style C4 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 Two consequences are specific to an engine. A mapping ([file 03](03-mapping-data-between-steps.md))
 can't evaluate an expression over a body it can't see, so the engine either fetches claimed

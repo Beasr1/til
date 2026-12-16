@@ -174,6 +174,21 @@ alphabet at the cost of a hash lookup per character.
 
 </details>
 
+How `Search` and `StartsWith` differ, on the trie above:
+
+```mermaid
+flowchart LR
+    W["walk(s)<br/>one edge per character,<br/>from the root"] --> NIL{"fell off the trie?<br/><i>a missing child</i>"}
+    NIL -->|"yes, e.g. 'ab'"| NO["StartsWith false<br/>Search false"]
+    NIL -->|no| SW["<b>StartsWith true</b>"]
+    SW --> FLAG{"isWord flag<br/>on that node?"}
+    FLAG -->|"yes, e.g. 'app'"| YES["<b>Search true</b>"]
+    FLAG -->|"no, e.g. 'ap'"| PFX["Search false<br/><i>a prefix, not a word</i>"]
+
+    style FLAG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style YES fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 **Complexity:** insert, search and prefix check are O(L) for a string of length L, independent
 of how many words are stored. Memory is the cost: up to one node per character inserted, and with
 a fixed 26-slot array each node holds 26 pointers (208 bytes on a 64-bit machine) even if it uses
@@ -300,6 +315,20 @@ func subsetsByMask(nums []int) [][]int {
 	}
 	return out
 }
+```
+
+```
+n = 3 items: each mask from 0 to 2³ − 1 = 7 is one subset
+
+mask    bit 2   bit 1   bit 0    subset
+  0       0       0       0      { }
+  1       0       0       1      { nums[0] }
+  2       0       1       0      { nums[1] }
+  3       0       1       1      { nums[0], nums[1] }
+  4       1       0       0      { nums[2] }
+  5       1       0       1      { nums[0], nums[2] }
+  6       1       1       0      { nums[1], nums[2] }
+  7       1       1       1      { nums[0], nums[1], nums[2] }
 ```
 
 It's also the basis of **bitmask DP**, where the state includes "which items have been used so

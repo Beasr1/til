@@ -157,6 +157,21 @@ function subsets(nums) {
 Output order: `[] [1] [1 2] [1 2 3] [1 3] [2] [2 3] [3]`, which is the order a depth-first walk
 visits the tree above.
 
+The one basket over the whole walk, after every choose (+) and un-choose (−):
+
+```
+   +1      +2        +3          −3        −2      +3        −3      −1
+[] ──► [1] ──► [1 2] ──► [1 2 3] ──► [1 2] ──► [1] ──► [1 3] ──► [1] ──► []
+ R      R        R          R                            R
+
+   +2      +3        −3      −2     +3      −3
+[] ──► [2] ──► [2 3] ──► [2] ──► [] ──► [3] ──► []
+        R        R                       R
+
+R = a copy recorded here. The second row carries on from the end of the first,
+and the basket finishes as empty as it started.
+```
+
 **Complexity:** there are 2ⁿ subsets, and copying each costs up to n, so O(n · 2ⁿ) time. The
 recursion is n deep: O(n) extra space, not counting the output.
 
@@ -322,6 +337,24 @@ for i := start; i < len(nums); i++ {
 > ⚠️ **`i > 0` instead of `i > start` silently drops valid answers.** It forbids the second 2
 > from ever being chosen after the first, so `[1, 2, 2]` and `[2, 2]` vanish. Nothing crashes;
 > the output just looks plausible and is short.
+
+```mermaid
+flowchart TD
+    R0["[ ]"] -->|"+1, index 0"| A["[1]"]
+    R0 -->|"+2, index 1"| B["[2]"]
+    R0 -.->|"+2, index 2"| SK1["skipped: same value as index 1<br/>at the same depth<br/><i>would repeat [2] and all below it</i>"]
+    A -->|"+2, index 1"| C["[1, 2]"]
+    A -.->|"+2, index 2"| SK2["skipped: would repeat [1, 2]"]
+    C -->|"+2, index 2<br/>i == start"| D["[1, 2, 2]"]
+    B -->|"+2, index 2<br/>i == start"| E["[2, 2]"]
+    D -.-> NOTE["i &gt; start keeps these two:<br/>the second 2 follows the first<br/>at a <b>deeper</b> level.<br/>i &gt; 0 would drop them"]
+    E -.-> NOTE
+
+    style D fill:#1b4332,stroke:#95d5b2,color:#fff
+    style E fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SK1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style SK2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 7.5 Complexity, at a glance
 

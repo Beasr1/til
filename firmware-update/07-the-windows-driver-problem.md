@@ -107,6 +107,17 @@ the in-box WinUSB sections. Microsoft describes this as the pre-Windows-8 path: 
 Windows 8, to load `Winusb.sys` as the function driver, you needed to provide a custom
 INF."
 
+```mermaid
+flowchart TD
+    BL["bootloader enumerates:<br/>class FEh, no in-box driver<br/><i>warning triangle, the tool can't talk to it</i>"] --> Q{"does its firmware answer<br/>string 0xEE, then report<br/>compatible ID WINUSB?"}
+    Q -->|yes| R1["<b>route 1: WCID</b><br/>matches the in-box Winusb.inf<br/>winusb.sys bound, no user interaction"]
+    Q -->|"no: it stalls the request"| R2["<b>route 2: ship a driver package</b><br/>an INF matching the hardware id,<br/>pulling in the in-box WinUSB sections"]
+    Q -.-> C["asked once per VID/PID/revision and cached,<br/>a failure included. The bootloader's PID<br/>has its own entry: probe it specifically"]
+
+    style R1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 A driver package is a different kind of artefact from an application, and it is worth
 being explicit about the differences because they are what makes this expensive:
 
@@ -250,6 +261,24 @@ Confirm-SecureBootUEFI
 `False` means the machine was an exception case and the question is still open. Until
 someone runs it on the machine where the package bound, treat this section as the
 better-supported of two readings rather than as settled.
+
+```mermaid
+flowchart TD
+    PKG["driver package<br/>.inf + .cat, and a .sys if it carries driver code"]
+    PKG --> PNP{"<b>at install</b>: Plug and Play trust<br/>does the machine trust the .cat's signer?<br/><i>own cert: TrustedPublisher, plus Root if self-signed</i>"}
+    PNP -->|yes| SIL["installs silently"]
+    PNP -->|no| DLG["dialog: 'Windows can't verify the<br/>publisher of this driver software'"]
+    DLG -->|"a human clicks through"| HAND["works, so testing<br/>by hand reports success"]
+    DLG -->|"silent installer, no human"| FAIL["<b>fails on every machine</b>"]
+    PKG --> CI{"<b>at load</b>: code integrity<br/>is there a new kernel-mode .sys?"}
+    CI -->|yes| DEVP["must be signed by the Dev Portal<br/><i>the Windows 10 1607 policy</i>"]
+    CI -->|"no: a WinUSB INF binds<br/>the in-box winusb.sys"| NONE["nothing for that<br/>policy to act on"]
+    NONE -.-> OPEN["the better-supported of two readings:<br/>Confirm-SecureBootUEFI on the machine<br/>where it bound would settle it"]
+
+    style FAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style NONE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OPEN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Practical rules
 

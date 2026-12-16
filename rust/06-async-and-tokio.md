@@ -38,9 +38,11 @@ sequenceDiagram
     participant F as Future (your async fn)
     participant R as Reactor (epoll/kqueue)
     E->>F: poll()
+    rect rgba(149, 213, 178, 0.18)
     F->>R: socket not ready: register waker
     F-->>E: Poll::Pending
     Note over E: runs other tasks
+    end
     R->>E: socket readable: wake()
     E->>F: poll() again
     F-->>E: Poll::Ready(value)
@@ -196,6 +198,25 @@ let value = {
 save(value).await;
 ```
 
+```mermaid
+flowchart LR
+    subgraph BAD["guard alive at the .await"]
+        direction TB
+        B1["let mut n = c.lock().unwrap()"] --> B2["save(*n).await<br/><i>n, a std MutexGuard,<br/>is still alive</i>"]
+    end
+    subgraph GOOD["guard's scope ends first"]
+        direction TB
+        G1["lock, add 1, copy the value out"] --> G2["closing brace:<br/>guard dropped"] --> G3["save(value).await"]
+    end
+    B2 -.-> E1["the future holds a non-Send value<br/>across an .await, so<br/><b>the future is not Send</b>:<br/>tokio::spawn rejects it"]
+    G3 -.-> E2["<b>the future is Send</b><br/>it can move between worker threads"]
+
+    style BAD fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style GOOD fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style E1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style E2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** "Future cannot be sent between threads safely" reads like a
 > threading error, and Go programmers go looking for a goroutine-equivalent bug. It's
 > really a question about *what's alive at each `.await`*. Each `.await` is a point where
@@ -250,6 +271,19 @@ tick 0 at 101
 tick 1 at 203
 tick 2 at 305
 blocking sleep done at 502
+```
+
+```
+  current_thread, ms    0    100  200  300  400  500  600  700
+                        ├────┼────┼────┼────┼────┼────┼────┼
+  ticks due                  ▲    ▲    ▲
+
+  blocking sleep        █████████████████████████                done at 503
+  ticks ran                                      ▲    ▲    ▲     504, 606, 707
+
+  with spawn_blocking
+  the same sleep        ░░░░░░░░░░░░░░░░░░░░░░░░░                done at 502
+  ticks ran                  ▲    ▲    ▲                         101, 203, 305
 ```
 
 On the multi-threaded runtime the symptom is quieter, because other workers pick up the
@@ -318,6 +352,14 @@ would leave the internal reference pointing at the old address. The Book
 Rust creates for async blocks can end up with references to themselves in the fields…
 any object that has a reference to itself is unsafe to move". `Pin` is a wrapper that
 promises the value won't move again, which is what `poll` requires.
+
+```
+  before: at address A                after a move: at address B
+  ┌──────────────────────────┐        ┌──────────────────────────┐
+  │ buffer  [ . . . . . . ]  │◄──┐    │ buffer  [ . . . . . . ]  │
+  │ slice   ─────────────────┼───┘    │ slice   ─────────────────┼──► address A,
+  └──────────────────────────┘        └──────────────────────────┘    the old place
+```
 
 In practice: `.await` pins for you. You need to pin explicitly when you poll the same
 future repeatedly by reference, such as in a `select!` loop

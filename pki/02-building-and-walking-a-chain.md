@@ -37,6 +37,19 @@ RFC 4158 is explicit that building is deliberately left outside the standards:
 Which is true, and is also the source of every interoperability surprise in this chapter.
 Validation is specified, so implementations agree. Building is not, so they don't.
 
+```mermaid
+flowchart LR
+    IN["<b>one certificate</b> you care about<br/>+ <b>a bag</b> of others<br/><i>no order, maybe incomplete</i>"] --> PB["<b>path building</b><br/>a search, with backtracking<br/><i>RFC 4158 — informational</i>"]
+    PB -->|"a candidate chain"| PV["<b>path validation</b><br/>a linear pass with state<br/><i>RFC 5280 §6.1 — normative</i>"]
+    PV --> OK(["the chain is good"])
+    PB -.->|fails| BF["a certificate is <b>missing</b>,<br/>or the wrong candidate was picked<br/><i>fix: get the missing certificate</i>"]
+    PV -.->|fails| VF["a certificate is <b>bad</b>: expired,<br/>wrong constraints, broken signature<br/><i>nothing you can do client-side</i>"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BF fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style VF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 2.2 Validation: the checks, and what each one stops
 
 RFC 5280 §6.1, in the order it matters. For **every** certificate in the path:
@@ -190,6 +203,23 @@ matching intermediate, failed to reach the anchor, then retried with a shorter u
 The sibling certificate that *would* have worked is never reconsidered, because the retry axis
 is prefix length, not candidate choice.
 
+```mermaid
+flowchart TD
+    TOP["the certificate at the <b>top of the chain</b><br/><i>at first, the leaf</i>"] --> SEEK{"seek its issuer<br/><i>candidates from the untrusted<br/>bundle and the trust store</i>"}
+    SEEK -->|"a match — the <b>first</b> one is taken"| ANC{"is it a trust anchor?"}
+    ANC -->|"no — it becomes the new top"| TOP
+    ANC -->|yes| BUILT["<b>path built</b><br/>on to validation"]
+    SEEK -->|"no issuer found"| RETRY{"a shorter untrusted<br/>prefix left to try?"}
+    RETRY -->|yes| CUT["drop untrusted certificates off the front,<br/>look for the issuer in the trust store"]
+    CUT --> SEEK
+    RETRY -->|no| FAIL["<b>verification fails</b><br/>in the runs above: error 20,<br/>unable to get local issuer certificate"]
+    CUT -.-> SIB["a sibling candidate at the same position<br/>is <b>never reconsidered</b>"]
+
+    style BUILT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SIB fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 And "if more than one chain is possible, only one is taken" is the general warning, in the
 documentation, in one sentence. The lesson stands and is now mechanical rather than
 anecdotal: **path building is best-effort and implementation-specific in a way path validation
@@ -262,6 +292,26 @@ what eID verifiers and the Android attestation verifier in file 03 effectively d
 have to notice that you have cut off the only mechanism that could have told you the
 intermediate was withdrawn. An anchor is never checked (file 01 §1.6), so promoting a
 certificate to anchor status silently retires every check above it.
+
+```mermaid
+flowchart LR
+    subgraph ROOTA["anchor at the root"]
+        direction TB
+        R1["root<br/><i>the anchor — configuration</i>"] -->|signs| I1["issuing CA<br/><i>checked, revocation included</i>"]
+        I1 -->|signs| L1["leaf"]
+    end
+    subgraph INTA["anchor at the intermediate (-partial_chain)"]
+        direction TB
+        R2["root<br/><i>no longer consulted</i>"] -.- I2["issuing CA<br/><i>the anchor — never checked</i>"]
+        I2 -->|signs| L2["leaf"]
+    end
+    R1 -.-> INH["you inherit every future<br/>issuing CA under it"]
+    I2 -.-> GAP["if the root revoked this<br/>intermediate, <b>nothing tells you</b>"]
+
+    style I1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style INH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style GAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 2.7 What a built, validated chain actually buys you
 

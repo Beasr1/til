@@ -159,6 +159,29 @@ a bug until someone reads it. Inside a revision, that test would only exist on 8
 mirror image: inside, step 5 of the week, "run QA's current cases on what's published", can't be
 asked at all, because the published revision carries the cases it was published with.
 
+```mermaid
+flowchart LR
+    subgraph IN["inside each revision"]
+        direction TB
+        I7["revision 7<br/><i>its own tests</i>"]
+        I8["revision 8<br/><i>the tests someone carried forward</i>"]
+        IP["the published revision<br/><i>the tests it was published with</i>"]
+    end
+    subgraph BESIDE["beside the workflow"]
+        direction TB
+        SUITE[("<b>the suite</b><br/>QA edits it in place")]
+        SUITE -->|"the same tests"| B7["revision 7"]
+        SUITE -->|"the same tests"| B8["revision 8"]
+        SUITE -->|"the same tests"| BP["the published revision"]
+    end
+    IP -.-> CANT["step 5, QA's current cases<br/>on what's published:<br/><b>can't be asked</b>"]
+    B7 -.-> DISAGREE["a test for a field revision 8 added<br/>fails on 7, and looks like a bug<br/>until someone reads it"]
+
+    style SUITE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CANT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DISAGREE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** The two places answer different questions. Tests inside a revision ask
 > "does this revision do what its author meant?", which is why code keeps its unit tests in the
 > same commit. Tests beside the workflow ask "does this revision do what its callers rely on?",
@@ -431,6 +454,17 @@ implementation of http.ResponseWriter that records its mutations for later inspe
 server, a recorder of your own is a dozen lines: a header map, a status, a buffer. Either way, one
 function writes every answer, and a test checks exactly what a caller would have got.
 
+```mermaid
+flowchart TD
+    OUTCOME["a run's outcome"] --> MAKE["<b>one function</b><br/>make the answer for this outcome<br/><i>writes to an http.ResponseWriter</i>"]
+    MAKE -->|"the real writer"| SERVE["the serving handler:<br/>sent to the caller"]
+    MAKE -->|"a response recorder"| TEST["the test runner:<br/>status, headers and body kept<br/>for the checks"]
+    OUTCOME -.->|"the corner to cut"| COPY["the runner builds its own answer:<br/>a second copy of the serving handler<br/><i>they agree on the day they're written</i>"]
+
+    style MAKE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style COPY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 A test of the tests follows naturally: serve a request, run the same input as a test, and compare
 the two answers, refusals included.
 
@@ -471,6 +505,23 @@ archived test isn't in use. In detail:
   every test when the suite never ran. One rule covers both;
 - **a run still going doesn't count yet.**
 
+```mermaid
+flowchart TD
+    PUB["Publish revision N"] --> ANY{"any tests in use?<br/><i>an archived test isn't</i>"}
+    ANY -->|"no"| OK(["publish"])
+    ANY -->|"yes"| LATEST{"N's latest run<br/>of the <b>whole</b> suite"}
+    LATEST -->|"still going"| GOING["refused: it doesn't count yet"]
+    LATEST -->|"ended, or none"| EACH{"each test in use: a result<br/>in that run, and not changed<br/>since the run started?"}
+    EACH -->|"no result, or changed since"| CHANGED["<b>refused: changed since</b><br/><i>no result counts as changed:<br/>with no run, that's every test</i>"]
+    EACH -->|"a result, and it failed"| FAILED["refused: failed"]
+    EACH -->|"every one passed"| OK
+    LATEST -.-> ALONE["a run of one test alone<br/>doesn't count"]
+    PUB -.-> NOTHING["reads what QA's runs left behind<br/>and calls nothing"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CHANGED fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 GitHub's branch protection makes the same move for code. "Required status checks must have a
 `successful`, `skipped`, or `neutral` status before collaborators can make changes to a protected
 branch", and its strict setting, "Require branches to be up to date before merging", means "The
@@ -494,6 +545,18 @@ clicking Save on an untouched test would throw away QA's sign-off. Each suite ru
 > once, when it starts, the start is exact: nothing edited after it ran in that run. If it reads
 > each test when that test's turn comes, the start is too strict, as a test edited at 10:05:30 did
 > run in its new form and still counts as changed. That costs a re-run, never a false pass.
+
+```
+        10:05            10:06            10:07            10:10
+run       ┣━━━━━━━━━━━━━━━━┿━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┫
+       starts         runs test 1                          ends
+QA                                          ▲
+                                      edits test 1
+
+against the end:    10:07 is before 10:10 → the edit looks older than the run,
+                    and the run's pass of the old test 1 signs off the new one
+against the start:  10:07 is after 10:05  → the edit is newer: test 1 counts as changed
+```
 
 Here's the decision, as I ran it with Go 1.26.5. Times are minutes past midnight, to keep it short.
 
@@ -1111,6 +1174,19 @@ killed mutants over the total number of non-equivalent mutants."
 > yourself it's often a finding: if deleting a condition can't change anything observable, the
 > condition is redundant, and the fix is to delete it. A survivor is a question, "which test is
 > missing, or which line is?", and both answers improve the code.
+
+```mermaid
+flowchart TD
+    MUT["<b>a mutant</b>: one small change<br/><i>flip a &gt; to &gt;=, delete a line,<br/>return early</i>"] --> PASS{"do the tests<br/>still pass?"}
+    PASS -->|"no"| KILLED["<b>killed</b><br/>some test's result differs"]
+    PASS -->|"yes"| SURV{"<b>survived</b><br/>can the mutant<br/>behave differently?"}
+    SURV -->|"yes"| MISSING["<b>a missing test</b><br/>write it"]
+    SURV -->|"no"| EQUIV["<b>an equivalent mutant</b><br/>left out of the mutation score<br/><i>in code you wrote, often<br/>a redundant line: delete it</i>"]
+    SURV -.-> UNDEC["no general way to sort them:<br/>program equivalence is undecidable"]
+
+    style SURV fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style EQUIV fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ### Twenty-nine mutations
 

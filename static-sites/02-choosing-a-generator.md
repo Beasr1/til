@@ -165,6 +165,20 @@ The fixes, best first:
 3. **Break the pattern.** A space — `{ #nav` or `{ {a: 1} }` — is legal CSS and JS and is
    not a delimiter. Fine as a one-off; fragile if a minifier later removes the space.
 
+```mermaid
+flowchart TD
+    H["hand-written HTML<br/>inside a template"] --> E["the template engine<br/>reads every character first"]
+    E --> Q{"does it contain one of the<br/>engine's delimiters?"}
+    Q -->|no| PASS["passed through unchanged"]
+    Q -->|"yes — minified CSS, a nested<br/>JS object, a code sample"| BAD["<b>read as template code</b><br/>content vanishes, a parse error that<br/>points elsewhere, or your example<br/>executed instead of shown"]
+    BAD --> F1["<b>1. keep CSS and JS out of templates</b><br/>the engine never reads them"]
+    BAD --> F2["2. escape the region<br/>with a raw block"]
+    BAD --> F3["3. break the pattern with a space<br/><i>fragile under a minifier</i>"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Whether this reaches your **Markdown content** depends on the generator, and they differ
 in a way that surprises people moving between them. Some render Markdown to HTML and
 insert the result into a template, so the engine never reads your prose. Eleventy, by
@@ -174,6 +188,27 @@ this template engine before transforming to HTML", with the default `liquid`
 Zola sits between: it looks for its **shortcode** syntax (`{{ name(...) }}`, `{% name() %}`)
 inside Markdown. Test a post containing `{{` and `{%` in a code block before you rely on
 either behaviour.
+
+```mermaid
+flowchart LR
+    subgraph G1["some generators"]
+        direction LR
+        A1["Markdown"] --> A2["HTML"] --> A3["inserted into<br/>a template"]
+    end
+    subgraph G2["Eleventy"]
+        direction LR
+        B1["Markdown"] --> B2["<b>template engine first</b><br/>default: liquid"] --> B3["HTML"]
+    end
+    subgraph G3["Zola"]
+        direction LR
+        C1["Markdown"] --> C2["scanned for its<br/><b>shortcode</b> syntax"] --> C3["HTML"]
+    end
+    A2 -.-> N1["the engine never<br/>reads your prose"]
+    B2 -.-> N2["the engine reads your prose:<br/>delimiters in a post<br/>are template code"]
+
+    style B2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style N2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ---
 

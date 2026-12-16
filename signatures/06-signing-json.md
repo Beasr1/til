@@ -265,6 +265,23 @@ Things to be honest about:
   once keys contain characters outside the Basic Multilingual Plane. Keys are usually
   ASCII, and then it doesn't matter; if yours aren't, use a JCS library rather than a sort.
 
+```mermaid
+flowchart TD
+    D["the same data on both sides"] --> JS["JavaScript side<br/>recursive key sort around JSON.stringify<br/><i>little more is needed for JCS</i>"]
+    D --> GP["Go or Python side<br/>sorts keys, keeps its own<br/>escaping or number formatting"]
+    JS --> B1["canonical bytes"]
+    GP --> B2["<b>looks canonical and isn't</b>"]
+    B1 --> X{"same bytes?"}
+    B2 --> X
+    X -->|"no — on the first &amp;,<br/>accented name or 1.0"| F["verification fails"]
+    D -.-> BIG["an integer above 2⁵³ sent as a number<br/><b>already rounded by one side</b><br/>before canonicalisation runs"]
+    BIG -.-> FIX["make it a string in the schema<br/><i>RFC 8785 Appendix D</i>"]
+
+    style B2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 | | Ship the bytes (§6.3.1) | JWS (§6.3.2) | Canonicalise (§6.3.3) |
 |---|---|---|---|
 | Verifier needs a canonicaliser | No | No | Yes, byte-exact in every language |
@@ -272,6 +289,19 @@ Things to be honest about:
 | Signature can sit inside the object | No | No (it wraps the payload) | Yes (remove it, canonicalise, verify) |
 | Standard | RFC 9421 + RFC 9530 for HTTP | RFC 7515, 7797 | RFC 8785 (Informational) |
 | Typical failure | Middleware re-encodes the body | Wrong library API, wrong `alg` handling | One implementation isn't really JCS |
+
+```mermaid
+flowchart TD
+    Q1{"must the signature live inside the object,<br/>or is the document stored, queried and<br/>re-emitted by systems that re-serialise it?"}
+    Q1 -->|no| Q2{"will anything between signer<br/>and verifier re-encode the body?"}
+    Q2 -->|"no — the bytes pass untouched"| SB["<b>ship the bytes</b> §6.3.1<br/>verify the raw bytes, then parse"]
+    Q2 -->|yes| JW["<b>JWS</b> §6.3.2<br/>the payload travels as base64url"]
+    Q1 -->|yes| JC["<b>canonicalise with JCS</b> §6.3.3<br/>every verifier needs a byte-exact<br/>canonicaliser"]
+
+    style SB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style JW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style JC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** People think of canonicalisation as a detail inside a signing scheme.
 > It's the other way round: **the canonical form is the protocol**, and the signature is a

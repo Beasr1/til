@@ -46,6 +46,25 @@ Three facts from the docs pin the model down:
 | Cached data is **stale by default** (`staleTime` defaults to 0) and stale queries refetch in the background when a new instance mounts, the window is refocused, or the network reconnects | [Important Defaults](https://tanstack.com/query/latest/docs/framework/react/guides/important-defaults) |
 | Inactive entries are garbage-collected after 5 minutes (`gcTime`); failed queries retry 3 times with exponential backoff before you see the error | Important Defaults |
 
+```mermaid
+stateDiagram-v2
+    [*] --> Fetching: useQuery, and no entry for the key
+    Fetching --> Failed: still failing after 3 retries
+    Fetching --> Cached: queryFn resolves
+    state Cached {
+        [*] --> Fresh
+        Fresh --> Stale: staleTime passes (default 0, so at once)
+        Stale --> Refetching: a new instance mounts, window refocus, reconnect
+        Refetching --> Fresh: new data stored
+    }
+    Cached --> Collected: inactive for gcTime (5 minutes)
+    Collected --> [*]
+    note right of Cached: while refetching, the cached data is still returned
+
+    classDef caution fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class Stale caution
+```
+
 The HTTP analogy is close: the query key plays the role of the URL plus the `Vary` headers, and
 `staleTime` plays the role of `max-age`. If you've read
 [http/08-caching-and-revalidation.md](../http/08-caching-and-revalidation.md), you already know
@@ -199,6 +218,28 @@ queryClient.invalidateQueries({ queryKey: ['resource', id] });
 Now a rename is a compile error at every call site, and nesting the keys under a shared prefix
 means one invalidation can still reach both halves of a split query.
 
+```mermaid
+flowchart LR
+    INV["invalidateQueries({ queryKey: ['resource', id] })<br/><i>matches by prefix</i>"]
+    subgraph SPLIT["split by hand, mutation not touched"]
+        direction TB
+        D1["['resource-details', id]"]
+        I1["['resource-images', id]"]
+    end
+    subgraph NESTED["keys built in one place"]
+        direction TB
+        D2["['resource', id, 'details']"]
+        I2["['resource', id, 'images']"]
+    end
+    INV -.->|"matches nothing, which is not an error"| SPLIT
+    INV -->|"prefix matches both"| NESTED
+    SPLIT -.-> STALE["<b>the save 'works'</b><br/>and the screen stays stale"]
+
+    style SPLIT fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style NESTED fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style STALE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 2.5 A disabled query ignores invalidation
 
 The split above has a second trap. The image query was made lazy — fetched only when the user
@@ -241,6 +282,20 @@ The guard collapsed three states into two. A dependent query passes through `sta
 with `fetchStatus: 'idle'` while it waits, then `'pending'`/`'fetching'`, then `'success'`
 ([Dependent Queries](https://tanstack.com/query/latest/docs/framework/react/guides/dependent-queries)).
 None of the waiting states mean "no".
+
+```mermaid
+flowchart LR
+    subgraph WAIT["not yet"]
+        direction LR
+        P1["status 'pending'<br/>fetchStatus 'idle'<br/><i>user is null, query disabled</i>"] --> P2["'pending' / 'fetching'<br/><i>the request is in flight</i>"]
+    end
+    P2 --> OK["<b>'success'</b><br/>now 'allowed' or 'denied'<br/>is a real answer"]
+    WAIT -.-> BAD["perms is undefined, so<br/>!perms?.includes(need) is true<br/><b>→ AccessDenied, or a redirect</b>"]
+
+    style WAIT fill:transparent,stroke:#ffb703,stroke-width:2px
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ```tsx
 type Gate = 'loading' | 'allowed' | 'denied';

@@ -109,6 +109,31 @@ The terms, untangled, because they get mixed up constantly:
 | **AOT** | Compiling bytecode → machine code *before* running (ART's `dex2oat`) |
 | **JIT** | Compiling bytecode → machine code *while* running, for hot paths |
 
+```mermaid
+flowchart LR
+    subgraph DAL["Dalvik"]
+        direction TB
+        D1["interpret DEX"] --> D2["from Android 2.2: <b>JIT</b><br/>hot code → machine code<br/>while the app runs"]
+        D2 -.-> D3["every launch pays the<br/>compilation cost again"]
+    end
+    subgraph AOT["ART, default from Android 5.0"]
+        direction TB
+        A1["at install: <b>dex2oat</b><br/>compiles the whole app's DEX<br/>to native code, once"] --> A2["fast launches"]
+        A1 -.-> A3["slow installs,<br/>more storage"]
+    end
+    subgraph HYB["ART from Android 7.0 — hybrid"]
+        direction TB
+        H1["interpret first"] --> H2["<b>JIT</b> the hot methods"]
+        H2 --> H3["profile which<br/>methods are hot"]
+        H3 --> H4["idle and charging:<br/><b>AOT</b> just those"]
+        H4 -.-> H5["fast installs,<br/>fast steady state"]
+    end
+    DAL --> AOT --> HYB
+
+    style HYB fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style H5 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 2.4 Why all of this sets up the attacks
 
 Trace the security consequence of each stage:
@@ -125,6 +150,22 @@ Trace the security consequence of each stage:
 Everything downstream is a consequence of *what form your code takes by the time it's on the
 device*. It takes the most reversible form there is, and that is the environment every
 defence in file 09 has to operate in.
+
+```mermaid
+flowchart LR
+    SRC["Kotlin / Java"] --> DEX["<b>DEX</b><br/>classes.dex"]
+    DEX --> APK["<b>APK</b><br/>a ZIP: DEX, manifest,<br/>resources, lib/*.so, META-INF"]
+    APK --> ART["<b>ART</b> on the device<br/>loads DEX by class<br/>and method name"]
+
+    DEX -.-> C1["reverses to readable code<br/>→ the attacker can <b>find</b><br/>your checks <i>(file 07)</i>"]
+    APK -.-> C2["swap classes.dex<br/>→ <b>change</b> your checks"]
+    ART -.-> C3["hook a method by name,<br/>file untouched → <b>intercept</b><br/><i>(file 08)</i>"]
+    APK -.-> C4["lib/*.so is machine code:<br/>a higher wall, still on a<br/>device the attacker owns"]
+
+    style C1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Check yourself
 

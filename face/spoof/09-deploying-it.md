@@ -31,6 +31,19 @@ Step 5 is the one that gets skipped and the one that causes the argument. A 10% 
 reject rate is a fine engineering result and a catastrophic onboarding funnel. Better to
 have that conversation with a number than with a support queue.
 
+```mermaid
+flowchart TD
+    REQ["<b>step 1 — the security requirement</b><br/>no more than X% of attacks may succeed<br/><i>a business decision</i>"] --> DATA{"<b>step 2</b> — labelled data<br/>from your own pipeline,<br/>both classes?"}
+    DATA -->|"no attacks"| GEN["genuine-only:<br/>see §9.6"]
+    DATA -->|yes| SW["<b>step 3</b> — sweep the threshold,<br/>plot BPCER against APCER"]
+    SW --> PK["<b>step 4</b> — take the threshold that<br/>meets the APCER requirement,<br/>read off the BPCER"]
+    PK --> SH["<b>step 5 — show that BPCER to whoever<br/>owns conversion, before launch</b>"]
+    SH -.-> SK["the step that gets skipped,<br/>and the one that causes the argument"]
+
+    style SH fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > ⚠️ **Thresholds don't transfer across architectures.** Scores from two models are not
 > comparable even when both are "probabilities" — they're outputs of different softmaxes
 > over differently-scaled logits. A 0.5 that works on one model means nothing on another.
@@ -114,6 +127,21 @@ you model A rejects fewer real users than model B. It cannot tell you whether B 
 rejecting them *because it catches more attacks*. Dropping B on that evidence is a security
 change made on non-security data — which may still be the right call, but should be made
 knowingly and stated plainly.
+
+```mermaid
+flowchart TD
+    G["genuine captures only,<br/>no labelled attacks"] --> CAN["<b>can measure: BPCER</b><br/>real users rejected"]
+    G --> CANT["<b>cannot measure: APCER</b><br/>nothing says whether<br/>attacks get through"]
+    CANT -.-> ALL["a model that accepts everything<br/>scores perfectly here"]
+    CAN --> CMP["model A rejects fewer<br/>real users than model B"]
+    CMP --> DROP["drop B?"]
+    CANT -.->|"was B rejecting them because<br/>it catches more attacks? unknown"| DROP
+    DROP --> SEC["<b>a security change made on<br/>non-security data</b><br/>may still be right — make it<br/>knowingly, and say so"]
+
+    style CAN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SEC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 Getting even a small attack set is worth disproportionate effort: print twenty photos, take
 twenty screen replays on three devices, label them by species. A few hundred samples

@@ -82,6 +82,24 @@ them all. With the second mixed in, the stolen static key isn't enough: f was de
 the session ended. That property, past sessions surviving a future key compromise, is
 **forward secrecy**.
 
+```mermaid
+sequenceDiagram
+    participant C as Client (pins S)
+    participant SV as Server (holds S)
+    participant AT as Attacker
+    C->>SV: e's public half
+    SV->>C: f's public half
+    Note over AT: records the session
+    Note over C,SV: session ends — e and f thrown away
+    Note over AT: next year, steals S's private key
+    rect rgba(255, 143, 163, 0.18)
+    Note over AT: DH(e, S) — recomputable from e's public half<br/>in the recording. Alone, it opens every recorded session
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over AT: DH(e, f) — not recomputable, f was deleted.<br/>Mixed in, the stolen key isn't enough
+    end
+```
+
 The [Noise Protocol Framework](https://noiseprotocol.org/noise.html) writes this down as a
 pattern language, and its **NK** pattern is exactly the two rows above:
 
@@ -174,6 +192,17 @@ The fix is to hash the whole conversation, the **transcript**, into the key deri
 any byte of anything either side said and the two ends derive different keys, so the first
 encrypted message fails. TLS 1.3 does this throughout its key schedule
 ([RFC 9846](https://www.rfc-editor.org/rfc/rfc9846) §4.1, "The Transcript Hash").
+
+```mermaid
+flowchart TD
+    RP["server's reply"] --> EK["its ephemeral key<br/><i>protected by the DH maths:<br/>change it and the keys won't match</i>"]
+    RP --> FMT{"the field saying which<br/>payload format to use —<br/>bound to anything?"}
+    FMT -->|no| BAD["an attacker who can re-seal the reply<br/>changes it, and<br/><b>both sides still agree a key</b>"]
+    FMT -->|"yes — the transcript<br/>is hashed into the KDF"| GOOD["any changed byte: the two ends<br/>derive different keys, so<br/><b>the first encrypted message fails</b>"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Three rules for doing it in your own protocol:
 

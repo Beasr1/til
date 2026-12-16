@@ -167,6 +167,18 @@ Could not verify signature.
 So editing the namespace field in the blob doesn't help an attacker: the signature was
 computed over `file`, and no amount of relabelling makes it a signature over `git`.
 
+```mermaid
+flowchart LR
+    SIG["a signature computed over<br/>SSHSIG, namespace <b>file</b>, …, H(message)"]
+    SIG --> AS["presented as it is<br/>verifier passes -n git"]
+    SIG --> RL["blob's namespace field<br/>relabelled to git<br/>verifier passes -n git"]
+    AS --> R1["<b>refused</b><br/>the blob's namespace differs from -n<br/><i>namespace does not match</i>"]
+    RL --> R2["<b>refused</b><br/>signed data rebuilt with the<br/>verifier's git — but the signature<br/>was computed over file"]
+
+    style R1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Namespaces are arbitrary strings. The man page names `file` and `email` and recommends
 "names following a NAMESPACE@YOUR.DOMAIN pattern" for custom uses. Git uses `git` (it
 passes `-n git`; see `gpg-interface.c` in [git/git](https://github.com/git/git)).
@@ -253,6 +265,21 @@ $ echo $?
 `find-principals` is the honest way to ask "who signed this?" when you don't know: it
 looks the embedded key up in *your* trust file. A natural pattern is find-principals to
 get the name, then `verify -I <that name>` to check the signature.
+
+```mermaid
+flowchart TD
+    M["Mallory signs Alice's message<br/>with <b>Mallory's own key</b>"]
+    M --> V["verify<br/><i>allowed_signers, -I alice</i>"]
+    M --> FP["find-principals<br/><i>allowed_signers</i>"]
+    M --> CN["check-novalidate<br/><i>no trust file at all</i>"]
+    V --> V1["Could not verify signature<br/>exit 255"]
+    FP --> F1["No principal matched<br/>exit 255"]
+    CN --> C1["<b>Good 'file' signature</b><br/>exit 0 — checked against the key<br/>embedded in the signature"]
+    FP -.-> HP["who signed this? find-principals<br/>for the name, then verify -I that name"]
+
+    style V1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style C1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 3.7 Same message, same key, same signature?
 

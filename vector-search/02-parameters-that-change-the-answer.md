@@ -34,6 +34,20 @@ Search can then use the cheap copy. Three query-time parameters decide how:
 So with quantisation on and rescoring off, the **scores you get back are computed from the
 quantised vectors**. They're approximations, and a threshold is applied to the approximation.
 
+```mermaid
+flowchart TD
+    Q["query, limit k"] --> IG{"ignore the<br/>quantised vectors?"}
+    IG -->|yes| ORIG["search with the<br/>original vectors"]
+    IG -->|"no, the default"| QS["search the <b>quantised copy</b><br/><i>uint8, one byte per dimension</i>"]
+    QS --> RS{"rescore?"}
+    RS -->|no| APX["scores <b>from the quantised vectors</b><br/>the threshold is applied<br/>to an approximation"]
+    RS -->|yes| OV["pre-select k × oversampling<br/>candidates on the quantised index<br/><i>2.4 × 100 = 240</i>"]
+    OV --> EXS["re-score them with the<br/><b>original vectors</b>"]
+
+    style APX fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style EXS fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Measured: what happens at a threshold
 
 Setup: 30,000 random vectors, plus 100 query vectors each with 20 planted neighbours. Threshold
@@ -57,6 +71,21 @@ threshold.
 | HNSW, quantised, no rescore | 1,000 | 892 | **108** | **70** | 0.0073 |
 | HNSW, quantised, rescore, oversampling 3 | 1,000 | 1,000 | 0 | 0 | 0.0000 |
 | HNSW, quantisation ignored | 1,000 | 1,000 | 0 | 0 | 0.0000 |
+
+```
+  where the planted neighbours sat, against the 0.80 threshold
+
+          0.70                0.80                0.90
+  cosine  ──┼───────────────────┼───────────────────┼──►
+  run 1     ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ● ●     spread over 0.70–0.90
+  run 2                       ●●●●●                       packed into 0.79–0.81
+                                │
+                            threshold
+
+  max score error, quantised, no rescore:
+    run 1   0.0172   →   no decision moved
+    run 2   0.0073   →   178 of 1,000 moved: 108 missed, 70 wrongly returned
+```
 
 Three things to take from these tables:
 
@@ -98,6 +127,21 @@ and cut, and the intersection is empty. The point passes both thresholds and is 
 match at all. With one more slot it appears. In real data the "look-alikes" are just the many
 items that are close under one model, and the more items in the collection, the more of them
 crowd the top k.
+
+```mermaid
+flowchart TD
+    Q["query"] --> S1["model 1 search<br/>limit 10, threshold 0.80"]
+    Q --> S2["model 2 search<br/>limit 10, threshold 0.80"]
+    S1 --> L1["ten look-alikes at 0.95 fill the list<br/>the true match, 0.85, is eleventh: <b>cut</b>"]
+    S2 --> L2["only the true match, 0.85<br/><i>the look-alikes score 0.10</i>"]
+    L1 --> X["keep the ids in both lists"]
+    L2 --> X
+    X --> R["<b>intersection empty</b><br/>a point that passes both thresholds<br/>is reported as no match"]
+    L1 -.-> FULL["the list came back full:<br/>the answer may have been cut"]
+
+    style L1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 What to do instead:
 

@@ -92,6 +92,25 @@ ML-KEM-768, ML-KEM's own construction already binds its ciphertext, so hashing i
 cost and no security (the draft's §6 has the argument). The X25519 values have no such
 protection, so they go in.
 
+```mermaid
+flowchart LR
+    subgraph TLS["inside TLS"]
+        direction TB
+        T1["ML-KEM secret ‖ X25519 secret<br/><i>bare concatenation</i>"] --> T2["<b>TLS key schedule</b>"]
+        T3["transcript hash:<br/>every key share and ciphertext"] --> T2
+    end
+    subgraph XW["X-Wing, a standalone hybrid KEM"]
+        direction TB
+        X1["ML-KEM secret, X25519 secret,<br/>X25519 ciphertext and public key,<br/>a label"] --> X2["<b>SHA3-256</b>"]
+        X3["ML-KEM ciphertext — left out<br/><i>ML-KEM-768 already binds it</i>"]
+    end
+    TLS -.-> N1["the surrounding transcript<br/>binds the public values"]
+    XW -.-> N2["no transcript around it,<br/>so it binds the X25519 values itself"]
+
+    style T2 fill:#264653,stroke:#8ecae6,color:#fff
+    style X2 fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 For your own protocol the safe rule is the one from file 03: hash a transcript of everything
 both sides sent, into the KDF's salt. Then you don't need to reason component by component about
 what's bound.
@@ -103,6 +122,26 @@ whichever the peer picks, is not hybrid. Each session uses one algorithm, and an
 influence the choice picks the weak one. NIST draws the same line: approaches where parties
 "negotiate which algorithms to use in each session … are not considered hybrid solutions if each
 session only uses a single cryptographic algorithm for key establishment" (IR 8547 §3.2).
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant AT as Attacker
+    participant S as Server
+    rect rgba(255, 143, 163, 0.18)
+    Note over C,S: either — classical or post-quantum, whichever the peer picks
+    C->>AT: offers classical or post-quantum
+    AT->>S: influences the choice
+    S->>C: classical only
+    Note over C,S: one algorithm for this session — a quantum computer breaks X25519 and reads it
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over C,S: hybrid — both, in every session
+    C->>S: X25519 share + ML-KEM share
+    S->>C: X25519 share + ML-KEM ciphertext
+    Note over C,S: the attack that works is the one that breaks both
+    end
+```
 
 There's a legitimate place for "either" during a transition, where a new client must still talk
 to an old server. That's a downgrade path, and [file 10](10-rolling-out-a-crypto-change.md) is

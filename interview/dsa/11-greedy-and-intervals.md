@@ -31,6 +31,19 @@ for another. The difference isn't visible in the code.
 The standard textbook treatment of greedy proofs, including the exchange argument and its
 cousin "greedy stays ahead", is chapter 4 of Kleinberg and Tardos, *Algorithm Design*.
 
+```mermaid
+flowchart TD
+    G["a greedy idea<br/><i>a hypothesis, not an answer</i>"] --> BR{"<b>try to break it</b><br/>a minute hunting for<br/>a small counterexample"}
+    BR -->|"found one"| WRONG(["greedy is wrong here"])
+    BR -->|"can't find one"| EX{"<b>exchange argument</b><br/>swap my choice into any optimal<br/>solution: is it no worse?"}
+    EX -->|"the swap holds"| OK(["greedy is optimal"])
+    EX -->|"can't make it hold"| DP["suspect <b>DP</b> (file 12)<br/><i>it considers every choice<br/>instead of committing to one</i>"]
+    WRONG -.-> COIN["coins 1, 3, 4 and amount 6:<br/>greedy takes 4 + 1 + 1, three coins.<br/>3 + 3 uses two"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style WRONG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 11.2 A warm-up: Jump Game
 
 Each `nums[i]` is the maximum jump length from index `i`. Can you reach the last index?
@@ -217,6 +230,23 @@ choices one at a time without ever losing an interval, so greedy keeps as many a
 Why sorting by *start* fails: `[1,100]`, `[2,3]`, `[4,5]`. By start, you keep `[1,100]` and throw
 away the other two; by end, you keep `[2,3]` and `[4,5]`.
 
+```mermaid
+flowchart LR
+    subgraph BYSTART["sort by start"]
+        direction TB
+        S1["[1,100]: kept"] --> S2["[2,3]: clashes, thrown away"] --> S3["[4,5]: clashes, thrown away"]
+        S3 --> SR(["1 kept"])
+    end
+    subgraph BYEND["sort by end"]
+        direction TB
+        E1["[2,3]: kept, end = 3"] --> E2["[4,5]: 4 ≥ 3, kept, end = 5"] --> E3["[1,100]: 1 &lt; 5, removed"]
+        E3 --> ER(["2 kept"])
+    end
+
+    style SR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ER fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 **Minimum arrows to burst balloons** is the same algorithm: an arrow at the end of the first
 balloon bursts everything that started before then; the next arrow goes at the end of the first
 balloon it missed.
@@ -265,6 +295,20 @@ start   ends ≤ start released    rooms   best
   5     —                          2       2
  15     10                         2       2
 answer: 2
+```
+
+The same meetings on the timeline, as the sweep sees them:
+
+```
+time     0    5    10   15   20   25   30
+         ├────┼────┼────┼────┼────┼────┤
+[0,30)   ══════════════════════════════
+[5,10)        ═════
+[15,20)                 ═════
+events   +1   +1   −1   +1   −1        −1
+in use   1    2    1    2    1         0
+
+the highest the count gets is 2: two rooms
 ```
 
 The `<=` encodes "a meeting ending at 10 frees its room for one starting at 10". The alternative

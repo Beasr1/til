@@ -82,6 +82,24 @@ Some events aren't known at request time: a signing outcome that arrives from an
 worker, for example. Emit those where the outcome becomes known, but through the same module, so
 there is still one place to read to see every audit event the system produces.
 
+```mermaid
+flowchart LR
+    subgraph INL["audit calls inside handlers"]
+        direction TB
+        I1["routes rewritten"] --> I2["new handlers work,<br/>review can't see<br/>a call that isn't there"]
+        I2 --> I3["<b>the audit writes go<br/>with the old handlers</b>"]
+    end
+    subgraph MOD["one audit module, shared middleware"]
+        direction TB
+        M1["table: route → audit action"] --> M2["a test walks every route<br/>that changes state"]
+        M2 --> M3["<b>a new route with no mapping<br/>breaks the build</b><br/><i>or carries an explicit<br/>'not audited' entry, with a reason</i>"]
+    end
+    ASY["outcomes known later,<br/>e.g. signing, from an async worker"] -.->|"emitted through<br/>the same module"| MOD
+
+    style I3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style M3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Redact by allowlist; don't drop the action
 
 A common first version stores the whole request (`params`, `body`, `query`) with each record. Then
@@ -93,6 +111,23 @@ The fix is the same allowlist idea as chapter 4: each audit action declares the 
 "User created" records the new user's id, role and the creating actor. The password was never on
 the list, so there's nothing to strip. A field added to the request body later isn't recorded until
 someone adds it to the list on purpose.
+
+```mermaid
+flowchart LR
+    subgraph WHOLE["store the whole request"]
+        direction TB
+        A1["the 'create user' body<br/>contains a password"] --> A2["the fix: stop auditing<br/>'create user'"]
+        A2 --> A3["<b>the most security-relevant<br/>actions are missing<br/>from the trail</b>"]
+    end
+    subgraph LIST["each action declares its fields"]
+        direction TB
+        L1["'user created' records the new<br/>user's id, role and the creating actor"] --> L2["the password was never<br/>on the list: nothing to strip"]
+        L2 --> L3["<b>a new body field isn't recorded<br/>until someone adds it on purpose</b>"]
+    end
+
+    style A3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style L3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ```go
 type Action struct {
@@ -221,6 +256,18 @@ absence, and absences don't produce errors. Two habits catch both:
    is non-zero catches the deleted call, the misrouted topic and the consumer that stopped. OWASP
    asks for the same thing in general form: "Enable processes to detect whether logging has
    stopped".
+
+```mermaid
+flowchart TD
+    G{"an audit event<br/>doesn't arrive"}
+    G -->|"a failure: the publish errors"| F1["ERROR log line + counter"]
+    F1 --> F2["alert on the counter,<br/>the log line says which event"]
+    G -->|"an absence: the call deleted,<br/>the topic misrouted,<br/>the consumer stopped"| A1["<b>no error at all</b>"]
+    A1 --> A2["<b>alert on silence</b><br/>document.signed at zero for hours<br/>while signing traffic is non-zero"]
+
+    style A1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style A2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 And protect what you keep. OWASP recommends tamper detection, read-only storage "as soon as
 possible", and that "All access to the logs must be recorded and monitored"; ASVS 16.4.2 and 16.4.3

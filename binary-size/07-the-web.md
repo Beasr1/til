@@ -36,6 +36,20 @@ build time, at the highest level, store the `.br` and `.gz` beside the original,
 the server pick the one the browser accepts. Reserve on-the-fly compression, at low levels,
 for responses that are actually dynamic.
 
+```mermaid
+sequenceDiagram
+    participant B as Build
+    participant S as Server
+    participant W as Browser
+    rect rgba(149, 213, 178, 0.18)
+    Note over B: brotli 11 is slow: two minutes on 89 MB.<br/>So once, at build time
+    B->>S: each static file, with its .br and .gz beside it,<br/>compressed at the highest level
+    end
+    W->>S: a request, with Accept-Encoding:<br/>the codings it can decode
+    S-->>W: the stored file it accepts,<br/>with Content-Encoding
+    Note over S,W: only actually dynamic responses are<br/>compressed on the fly, at low levels
+```
+
 ## 7.2 WebAssembly sections
 
 [File 02 §2.9](02-whats-inside-a-binary.md#29-webassembly-briefly) introduced the wasm
@@ -77,6 +91,16 @@ to shrink the download, measure the download (file 03 §3.2) before keeping it. 
 compiler settings from file 04 did what `wasm-opt` didn't: fat LTO with `opt-level = "z"`
 cut the brotli download by 18 %. Mind file 04's speed warning, which applies to wasm too.
 
+```
+  the regex word-counter as wasm: raw bytes against brotli 11 bytes, what users download
+
+                               raw                         brotli 11
+  stripped                 1,161,592  ████████████████     243,673  ████████████████
+  + wasm-opt -O3           1,048,184  ██████████████▌      245,101  ████████████████▏  ← grew
+  + wasm-opt -Oz instead   1,027,524  ██████████████▏      245,057  ████████████████▏  ← grew
+  fat LTO, "z", stripped     870,201  ████████████         200,231  █████████████▏     −18 %
+```
+
 > **Teacher's aside.** This is the clearest case of the course's main lesson. Two
 > optimisations that each look good alone can overlap almost completely. You only find out
 > by measuring the quantity the user pays for, after both, and seeing that the second one
@@ -111,6 +135,24 @@ For size, the consequence is that returning visitors pay only for what changed. 
 that changes one large file on every release (a single bundle with a version string inside
 it) makes every release a full download. A design with stable, separately cached pieces
 makes most releases small.
+
+```mermaid
+flowchart LR
+    subgraph ONE["one bundle, version string inside"]
+        direction TB
+        O1["a new release"] --> O2["the one large file changes"]
+        O2 --> O3["<b>every release is<br/>a full download</b>"]
+    end
+    subgraph SPLIT["stable pieces, a content hash in each filename"]
+        direction TB
+        S1["a new release"] --> S2["new builds produce new names,<br/>old names stay valid"]
+        S2 --> S3["<b>returning visitors pay<br/>only for what changed</b>"]
+    end
+    SPLIT -.-> CC["Cache-Control: max-age=31536000, immutable"]
+
+    style O3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Check yourself
 

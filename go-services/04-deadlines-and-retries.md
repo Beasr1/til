@@ -53,6 +53,18 @@ stopped being able to write a response at 30 s (chapter 3). So for over two minu
 service does work whose result can't be delivered, and the client sees a bare connection
 error at the end.
 
+```
+0 s                 30 s                60 s               89 s
+├───────────────────┼───────────────────┼──────────────────┤
+                    ▲                  ├───────────────────┤  an attempt that starts at 59 s runs to 89 s
+                    │                   ▲
+                    │                   └ the max elapsed time, 60 s, passes mid-attempt:
+                    │                     it's only checked between attempts
+                    └ WriteTimeout, 30 s: from here the response can't be written
+
+with no working cap: five 30 s attempts, plus backoff, is more than 150 s
+```
+
 The rule: **the retry budget must fit inside the caller's deadline.** The simplest way to
 make that true is to derive every attempt's timeout from the remaining context deadline
 rather than from a fixed number, and to check the deadline *before* starting an attempt,
@@ -78,6 +90,21 @@ A retry helper whose `RetryableErrors` field exists but is never consulted retri
 And retry only operations that are safe to repeat. `GET` is. A `POST` that creates
 something isn't, unless the server deduplicates with an idempotency key, because the
 "failed" first attempt may have succeeded and only the response was lost.
+
+```mermaid
+flowchart TD
+    F["an attempt failed"] --> Q1{"transient?"}
+    Q1 -->|"no: 400, 401, 403, 404, 409, 422"| NO["<b>don't retry</b><br/>the same request gets the same answer"]
+    Q1 -->|"500"| DEP["depends: often a bug,<br/>which won't fix itself"]
+    Q1 -->|"yes: timeout, refused, reset,<br/>502, 503, 504, 429"| Q2{"safe to repeat?<br/><i>a GET, or a POST the server<br/>deduplicates by idempotency key</i>"}
+    Q2 -->|no| NO2["<b>don't retry</b><br/>the 'failed' attempt may have succeeded"]
+    Q2 -->|yes| Q3{"room left in the caller's deadline?<br/><i>checked before the attempt starts</i>"}
+    Q3 -->|no| STOP["stop: nobody is waiting"]
+    Q3 -->|yes| RETRY["<b>retry</b><br/>after backoff, or after<br/>Retry-After for a 429"]
+
+    style RETRY fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NO2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Backoff, and why it needs jitter
 
@@ -108,6 +135,22 @@ article [Timeouts, retries, and backoff with jitter](https://aws.amazon.com/buil
 covers the practice in depth. The usual conclusion is to retry at one layer, usually the
 one closest to the failure that still knows whether the operation is safe to repeat, and
 let the others fail fast.
+
+```mermaid
+flowchart LR
+    subgraph EVERY["every layer retries three times"]
+        direction TB
+        E0["one request"] --> E1["layer 1<br/>3 attempts"] --> E2["layer 2<br/>3 × 3 = 9"] --> E3["<b>layer 3<br/>3 × 3 × 3 = 27</b>"]
+    end
+    subgraph ONE["one layer retries, the others fail fast"]
+        direction TB
+        O0["one request"] --> O1["layer 1<br/>fails fast"] --> O2["layer 2<br/>fails fast"] --> O3["<b>layer 3</b>, closest to the failure,<br/>knows if it's safe to repeat<br/><b>3 attempts</b>"]
+    end
+    E3 -.-> N["3ⁿ for n layers: 243 for five"]
+
+    style E3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style O3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 > **Teacher's aside.** A retry is a bet that the next attempt will go differently. That's
 > a good bet against a dropped packet and a bad one against a dependency that's

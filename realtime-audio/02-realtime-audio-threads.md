@@ -45,8 +45,10 @@ sequenceDiagram
     participant CB as Your callback
     loop every buffer period (e.g. 10 ms)
         HW->>OS: buffer of N frames captured / needed
+        rect rgba(149, 213, 178, 0.18)
         OS->>CB: call with &[f32] or &mut [f32]
         CB-->>OS: return (must finish well inside the period)
+        end
         OS->>HW: hand buffer back
     end
 ```
@@ -156,6 +158,28 @@ that was swapped out.
 Bencina's escape hatch for state you only *sometimes* need is a **try-lock**: attempt the
 lock, and if it's taken, skip this callback's use of the shared state. That's acceptable
 for "pick up new settings when you can", never for "I must have this every callback".
+
+```mermaid
+flowchart TD
+    CB["<b>audio callback</b><br/>must return well inside the buffer period"]
+    CB --> OK["only work whose worst case you know<br/><i>e.g. the lock-free ring buffer, §2.5</i>"]
+    OK --> ONTIME["<b>returns on time</b>"]
+    subgraph NEVER["never: the worst case can't be bounded"]
+        direction TB
+        T1["allocate or free<br/><i>Vec::push past capacity, format!,<br/>dropping the last Arc</i>"]
+        T2["lock a mutex<br/><i>priority inversion</i>"]
+        T3["I/O<br/><i>println!, a blocking logger, socket.send</i>"]
+        T4["blocking OS calls<br/><i>thread::sleep, join</i>"]
+        T5["poor worst-case algorithms<br/><i>a hash map resize</i>"]
+    end
+    CB --> NEVER
+    NEVER --> MISS["<b>missed deadline</b><br/>underrun or overrun: a click, a pop, crackle"]
+    T2 -.-> TRY["the escape hatch: a <b>try-lock</b><br/>if it's taken, skip the shared state this time.<br/>For 'new settings when you can', never 'every callback'"]
+
+    style NEVER fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style ONTIME fill:#1b4332,stroke:#95d5b2,color:#fff
+    style MISS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 2.5 The lock-free SPSC ring buffer
 
@@ -394,6 +418,18 @@ you need if it ever runs near the audio thread.
 > ratio that wanders by a few ppm. Fix the first with a synchronous resampler. If you also
 > need the second, use one asynchronous resampler with a nominal ratio of 160/147, nudged
 > by the control loop, rather than two resamplers in series.
+
+```mermaid
+flowchart TD
+    Q{"what is the mismatch?"}
+    Q -->|"a fixed rate difference<br/>e.g. a 44.1 kHz device into<br/>a 48 kHz Opus encoder"| SYN["<b>synchronous</b> resampler<br/>fixed ratio 147:160, all the time"]
+    Q -->|"clock drift<br/>a ratio that wanders<br/>by a few ppm"| ASY["<b>asynchronous</b> resampler<br/>ratio changed at runtime,<br/>steered by buffer occupancy"]
+    Q -->|both| ONE["<b>one</b> asynchronous resampler<br/>nominal ratio 160/147,<br/>nudged by the control loop"]
+    Q -.->|"both, the wrong way"| TWO["two resamplers in series"]
+
+    style ONE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TWO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ---
 

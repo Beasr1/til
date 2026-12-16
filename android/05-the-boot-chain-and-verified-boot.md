@@ -81,6 +81,21 @@ anything, so it will happily boot a modified OS — which is what rooting needs.
 that freedom is that the device now openly advertises the orange state, and that advertisement
 is what later makes root detectable *off* the device (file 10).
 
+```mermaid
+flowchart TD
+    BOOT["power on"] --> L{"bootloader<br/>locked?"}
+    L -->|"no — unlocked"| OR["<b>ORANGE</b><br/>no verification performed at all<br/>warning screen, then boots"]
+    L -->|yes| V{"what verifies<br/>the boot image?"}
+    V -->|"the OEM key"| GR["<b>GREEN</b><br/>the intended, untampered OS<br/>normal boot"]
+    V -->|"a custom root of trust<br/>the user enrolled"| YE["<b>YELLOW</b><br/>locked, to the user's key<br/>a warning naming the key"]
+    V -->|"nothing: verification failed"| RD["<b>RED</b><br/>corrupt or wrong-key image<br/>may refuse to continue"]
+    OR -.-> ATT["boots a modified OS — what rooting needs —<br/>and openly advertises it<br/><i>detectable off the device, file 10</i>"]
+
+    style GR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style RD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 5.4 Unlocking the bootloader — and why it wipes everything
 
 To get to orange, the user unlocks the bootloader. On modern devices that's two deliberate
@@ -100,6 +115,18 @@ bootloader, flash an OS of their own that skips the lock screen, and read everyt
 The wipe severs that path: unlocking throws away the data *before* any untrusted OS can be
 booted against it. So the wipe isn't an inconvenience bolted on — it's the hinge that keeps
 "unlockable bootloader" from meaning "readable data".
+
+```mermaid
+flowchart TD
+    A["someone with brief<br/>physical access"] --> U["unlocks the bootloader"]
+    U --> Q{"does your data<br/>survive the unlock?"}
+    Q -->|"if it did"| F["flash an OS of their own<br/>that skips the lock screen"]
+    F --> R["<b>read everything you had</b>"]
+    Q -->|"it doesn't: unlocking erases it"| W["<b>data thrown away before any<br/>untrusted OS can boot against it</b>"]
+
+    style R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style W fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 > **Teacher's aside.** This is the cleanest example in the course of security as a *trade*,
 > not a wall. Android doesn't forbid you from running your own OS on your own device — that

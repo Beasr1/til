@@ -51,6 +51,21 @@ the format decides is how the session can end.
 > end it before it expires? That decides what signing out means. The place answers the first
 > two, and the format the third.
 
+```mermaid
+flowchart LR
+    CR["a credential"] --> PL["its <b>place</b><br/>HttpOnly cookie · web storage ·<br/>a JavaScript variable"]
+    CR --> FM["its <b>format</b><br/>opaque session ID · signed token"]
+    PL --> Q1{"can the page's own<br/>scripts read it?"}
+    PL --> Q2{"does the browser<br/>send it by itself?"}
+    FM --> Q3{"can the server end it<br/>before it expires?"}
+    Q1 -.-> A1["what an injected<br/>script can steal"]
+    Q2 -.-> A2["whether CSRF applies"]
+    Q3 -.-> A3["what signing out means"]
+
+    style PL fill:#264653,stroke:#8ecae6,color:#fff
+    style FM fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 ## What an attacker gets from each place
 
 The attack that turns on the place is **cross-site scripting (XSS)**: someone else's script
@@ -131,6 +146,27 @@ token, replay the old value from a terminal, and it still works until its expiry
 round that, whether a deny-list of revoked tokens or a "valid only after" time per user, is
 state on the server again. Revocation costs a lookup, whatever the token looks like.
 
+```mermaid
+flowchart LR
+    SO["the user signs out:<br/>the browser drops its copy"] --> OP
+    SO --> ST
+    subgraph OPG["opaque ID + session store"]
+        direction TB
+        OP["the server deletes the row"] --> OP2["an old copy, replayed<br/>from a terminal"]
+        OP2 --> OP3["<b>ended everywhere</b><br/>the lookup finds nothing"]
+    end
+    subgraph STG["signed token, nothing stored"]
+        direction TB
+        ST["nothing on the server<br/>to delete"] --> ST2["an old copy, replayed<br/>from a terminal"]
+        ST2 --> ST3["<b>still works until its expiry</b><br/>the signature checks out"]
+    end
+    ST3 -.-> FIX["a deny-list, or a per-user<br/>'valid only after' time:<br/>state on the server again"]
+
+    style OP3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ST3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 A lookup can fail, and how the server answers then matters. If the session store can't be
 reached, the request's credentials weren't found wanting; the server couldn't check them. RFC
 9110 defines `401` as a request that "lacks valid authentication credentials"
@@ -197,6 +233,27 @@ Its weak point is the refresh token. Injected script can read it from web storag
 home, and the attacker can then mint access tokens from their own machine for as long as the
 refresh token lives. A short-lived access token limits nothing when the refresh token leaves
 with it.
+
+```mermaid
+sequenceDiagram
+    participant P as Single-page app
+    participant S as Server
+    participant X as Injected script
+    participant M as Attacker's machine
+    P->>S: sign in
+    S->>P: access token (short-lived) + refresh token (much longer)
+    Note over P: keeps both in web storage
+    P->>S: request, Authorization: Bearer (access token)
+    S->>P: 401
+    P->>S: the refresh token
+    S->>P: a new pair
+    rect rgba(255, 143, 163, 0.18)
+    Note over P,X: the injected script reads the<br/>refresh token from web storage
+    X->>M: sends it home
+    M->>S: the refresh token, from the attacker's own machine
+    S->>M: new access tokens, for as long as the refresh token lives
+    end
+```
 
 There are two common ways to harden it:
 

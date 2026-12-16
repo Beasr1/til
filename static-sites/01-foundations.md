@@ -47,6 +47,21 @@ bytes for the same URL, from a file that existed before they asked.
 > overload or exploit — and it's also exactly what you give up: anything that needs to
 > know *who* is asking, at the moment they ask, can't be done by the server.
 
+```mermaid
+flowchart LR
+    subgraph ST["static"]
+        direction LR
+        SB["<b>your build</b><br/>your code runs here,<br/>before anyone visits"] --> SF["<b>file server</b><br/>no code of yours runs here:<br/>same bytes for the same URL"] --> SBR["visitor's browser<br/>page JavaScript<br/>runs here"]
+    end
+    subgraph DY["dynamic"]
+        direction LR
+        DR["a request arrives"] --> DA["<b>application server + database</b><br/>your code runs on<br/>every request"] --> DBR["visitor's browser"]
+    end
+
+    style SF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DA fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 ## 1.3 What a static site generator does
 
 You could write every HTML file by hand. For three pages that's fine. By the tenth page

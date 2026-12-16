@@ -32,6 +32,30 @@ comparable things, which — see §12.2 — they usually don't.
 > sees three passes and accepts. Score fusion sees the accumulated evidence. Whether that
 > matters depends on your data, but "a vote is safer" is not the reason to choose it.
 
+The aside's case, both ways:
+
+```mermaid
+flowchart LR
+    subgraph DEC["decision fusion — a vote"]
+        direction TB
+        DA["A: mildly suspicious,<br/>doesn't cross its threshold"] --> BA["pass"]
+        DB["B: mildly suspicious,<br/>doesn't cross its threshold"] --> BB["pass"]
+        DC["C: mildly suspicious,<br/>doesn't cross its threshold"] --> BC["pass"]
+        BA & BB & BC --> ACC["<b>three passes: accept</b><br/>each opinion cut to one bit"]
+    end
+    subgraph SCO["score fusion"]
+        direction TB
+        SA["A's score"] & SB["B's score"] & SC["C's score"] --> COMB["combine the numbers<br/><i>needs scores that mean<br/>comparable things — §12.2</i>"]
+        COMB --> ONCE["threshold <b>once</b>"]
+        ONCE --> EVD["<b>sees the accumulated evidence</b>"]
+    end
+
+    style DEC fill:transparent,stroke:#ffb703,stroke-width:2px
+    style SCO fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style ACC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style EVD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 12.2 Scores are not probabilities, and rarely share a scale
 
 Most PAD detectors emit something in [0, 1] and call it a probability. Two consequences
@@ -132,6 +156,20 @@ monitoring watches for it rising.
 Votes degrade more gracefully here: a stuck member loses one voice rather than disabling
 the rule. That is a genuine argument for a vote, and a better one than "it feels safer".
 
+```mermaid
+flowchart TD
+    STK["one detector stuck:<br/>a confident <b>genuine</b> for everything<br/><i>stale model file, mis-parsed response,<br/>a default where an error should be</i>"]
+    STK --> AND["<b>unanimous rule</b><br/>reject only if every detector objects"]
+    STK --> VT["<b>vote</b>"]
+    AND --> NEVER["<b>stops rejecting anything</b><br/>silently — every dashboard shows<br/>a healthy service returning 200s"]
+    NEVER -.-> TELL["the tell: the reject rate <b>falls</b><br/><i>most monitoring watches for a rise</i>"]
+    VT --> ONE["loses one voice,<br/>rather than disabling the rule"]
+
+    style NEVER fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style TELL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style ONE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 12.6 Abstention is a third state
 
 The most common bug in multi-detector systems is treating two different things as one:
@@ -162,6 +200,20 @@ Two consequences fall out of that, and both surprise people:
 - **You need a floor.** "Majority of responders" with one responder is that detector
   deciding alone. Decide the minimum number of opinions you'll accept a verdict on, and
   what happens below it.
+
+```mermaid
+flowchart TD
+    R{"what did the detector return?"}
+    R -->|"judged it, looks like an attack"| AG["a vote against"]
+    R -->|"timeout, error,<br/>malformed payload"| ABS["<b>abstained</b>"]
+    ABS -->|"counted as an objection"| BAD["<b>every outage becomes a wave<br/>of genuine rejections</b><br/>— and looks like an attack campaign"]
+    ABS -->|"shrink the denominator"| DEN["<b>no vote at all</b><br/>4 configured, 3 responded:<br/>2 of 3, not 2 of 4"]
+    DEN -.-> FLOOR["needs a floor: with one responder,<br/>that detector decides alone"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DEN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FLOOR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 12.7 Evaluating a combination rule
 

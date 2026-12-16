@@ -73,6 +73,20 @@ What goes wrong is subtler, and it's about **which timestamp**:
   and expensive per page of a large tenant, the problem [chapter 4](04-the-latest-row-per-group.md)
   is about.
 
+```mermaid
+sequenceDiagram
+    participant UP as upstream
+    participant Q as queue, with lag
+    participant DB as your database
+    UP->>Q: the change happens
+    Note over DB: a verification is inserted<br/>created_at = now()
+    Q->>DB: the change is inserted, late<br/>created_at = now(), after the verification
+    rect rgba(255, 143, 163, 0.18)
+    Note over DB: comparing created_at, the change looks newer:<br/>the customer is marked stale, wrongly
+    end
+    Note over UP,DB: compare the time the change happened, carried in the event
+```
+
 ## Design 3: materialise the state, resolved by events
 
 Keep the change rows immutable as facts, and add the derived state as explicit columns
@@ -113,6 +127,16 @@ often a queue consumer, and the writer must be correct about three things:
 > second is usually better, because one place is easier to get right than six. But it only
 > works if that writer compares event times, not arrival order, and if a recompute path
 > exists for when it's wrong.
+
+```mermaid
+flowchart LR
+    D1["<b>Design 1</b><br/>a flag on the history rows<br/>verifications.is_stale"] -->|"mutates history, which rows?,<br/>lost on the next event, write cost"| D2["<b>Design 2</b><br/>derive at read time:<br/>latest verification<br/>vs latest change"]
+    D2 -->|"which timestamp?, every<br/>reader repeats it, cost"| D3["<b>Design 3</b><br/>materialise the state:<br/>changes.is_active,<br/>resolved by events"]
+    D3 -.-> W["the ordering logic lives in <b>one writer</b>:<br/>happened_at &lt;= verified_at,<br/>idempotent, plus a recompute job<br/>for when it's wrong"]
+
+    style D3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style W fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Which timestamp, in one table
 

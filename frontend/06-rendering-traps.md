@@ -52,6 +52,25 @@ it" — context flows through it the same way.
 So the click on Download bubbles: `MenuItem` → `Portal` → `Menu` → `Row`, and the row's `onClick`
 runs.
 
+```mermaid
+flowchart LR
+    CLICK(["click on Download"])
+    subgraph REACT["React tree: what the event follows"]
+        direction TB
+        MI["MenuItem"] --> PO["Portal"] --> ME["Menu"] --> ROW["<b>Row onClick={open}</b><br/>runs: the record opens"]
+    end
+    subgraph DOM["DOM tree: what the author reasoned about"]
+        direction TB
+        D1["div role=menuitem"] --> D2["div data-portal"] --> D3["body"]
+    end
+    CLICK --> MI
+    CLICK -.-> D1
+    DOM -.-> NOTE["the tr isn't an ancestor here,<br/>so 'the row can't hear it'"]
+
+    style ROW fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style NOTE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** The inspector shows you the DOM, so that's the tree people reason about.
 > But React handlers are attached to *components*, and React walks the component tree when it
 > dispatches. Anything React-specific — events, context, state — follows the tree you wrote in
@@ -119,6 +138,20 @@ component returns a different tree. The `<Filters>` element and everything insid
 position" ([react.dev, Preserving and Resetting State](https://react.dev/learn/preserving-and-resetting-state)),
 and the DOM input goes with it, so focus does too. (Here the filter *values* survive because they
 live in `OrdersPage`, above the early return; anything held inside `<Filters>` wouldn't.)
+
+```mermaid
+flowchart TD
+    T["the user types one character"] --> K["filters change: a new query key,<br/>no data for it"]
+    K --> L["isLoading is true"]
+    L --> E["early return: PageSkeleton<br/><i>a different component at the same position</i>"]
+    E --> U["<b>Filters unmounts</b><br/>the focused input, its cursor,<br/>any local state: gone"]
+    U --> D["data arrives: a fresh Filters mounts"]
+    D -.-> F["<b>focus lost after every letter</b>"]
+    E -.-> V["the filter values survive:<br/>they live in OrdersPage,<br/>above the early return"]
+
+    style U fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 The fix is to draw the boundary around the part that depends on the data:
 

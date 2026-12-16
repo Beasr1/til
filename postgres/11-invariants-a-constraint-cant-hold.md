@@ -71,6 +71,16 @@ same key and `ON CONFLICT DO NOTHING` is the whole answer. A rolling window ("no
 the last 30 days") has no such key: whether a new row is allowed depends on rows that exist,
 not on a value the new row carries.
 
+```mermaid
+flowchart TD
+    R["two transactions insert a charge<br/>for the same customer"] --> K{"do both racers compute<br/>the same key?"}
+    K -->|"yes: (customer,<br/>date_trunc('month', …))"| W["<b>the second waits for the first</b><br/>then fails, or takes<br/>the ON CONFLICT path"]
+    K -->|"no: window_start = now(),<br/>each transaction's own start time"| TWO["<b>different keys</b><br/>the unique index has nothing to say:<br/>two charges"]
+
+    style W fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TWO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 | Rule | Can a constraint hold it? |
 |---|---|
 | One row per (customer, month) | Yes. A unique index on the bucket |
@@ -160,6 +170,28 @@ Six runs, except the last row, which I added later and ran twice:
 > check-then-write in Read Committed transactions. Serializable is the other honest answer:
 > it detects the conflict without any lock, at the price of a retry loop for `40001`.
 
+```mermaid
+sequenceDiagram
+    participant A as transaction A
+    participant L as advisory lock for this customer
+    participant B as transaction B
+    A->>L: pg_advisory_xact_lock: acquired
+    B->>L: pg_advisory_xact_lock: waits
+    A->>A: SELECT EXISTS → false, INSERT the charge
+    A->>L: COMMIT releases the lock
+    L-->>B: acquired
+    alt Read Committed
+        rect rgba(149, 213, 178, 0.18)
+        B->>B: SELECT EXISTS → true: its fresh snapshot sees A's charge
+        end
+    else Repeatable Read
+        rect rgba(255, 143, 163, 0.18)
+        Note over B: snapshot taken at the lock call, before it waited
+        B->>B: SELECT EXISTS → false, INSERT: a second charge
+        end
+    end
+```
+
 Four things to get right with the key:
 
 - **Every writer must take the same lock.** "Advisory" means the system "does not enforce
@@ -239,6 +271,19 @@ So the order is:
    (reproduced), and leaves an INVALID index to drop.
 4. Only then switch the lookup.
 
+```mermaid
+flowchart TD
+    S1["1. find the case-duplicates<br/>GROUP BY lower(email)<br/>HAVING count(*) &gt; 1"] --> S2["2. merge or rename them<br/><i>a product decision</i>"]
+    S2 --> S3["3. CREATE UNIQUE INDEX CONCURRENTLY<br/>ON users (lower(email))"]
+    S3 -->|"step 2 missed one"| FAIL["23505: could not create unique index,<br/>and an INVALID index to drop"]
+    FAIL -.-> S2
+    S3 -->|succeeds| S4["<b>4. only then<br/>switch the lookup</b>"]
+    WRONG["switch the lookup first:<br/>lower(email) = lower($1) LIMIT 1"] -.-> ARB["<b>LIMIT 1 picks one account arbitrarily</b><br/>someone logs into the wrong account"]
+
+    style S4 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ARB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The [`citext`](https://www.postgresql.org/docs/current/citext.html) type is the other route,
 and its page lists the same problem as a motive: a plain `UNIQUE` on `text` "won't enforce
 uniqueness case-insensitively". The page also says to "consider using nondeterministic
@@ -290,6 +335,23 @@ rows. Eight concurrent finishers on PostgreSQL 17.11, three runs each:
 |---|---|---|
 | Read, decide in Go, then `UPDATE … WHERE id = $1` | 8, 8, 8 | Whichever wrote last |
 | `UPDATE … WHERE id = $1 AND state NOT IN (…)`, check rows affected | 1, 1, 1 | The first finisher's |
+
+```mermaid
+sequenceDiagram
+    participant C as message consumer
+    participant DB as sessions row, in_progress
+    participant API as API call
+    C->>DB: UPDATE … SET state = 'completed'<br/>WHERE id = $1 AND state NOT IN ('completed', 'failed')
+    DB-->>C: UPDATE 1: this call made the transition
+    API->>DB: UPDATE … SET state = 'failed', same precondition
+    Note over DB,API: waits for the first updating transaction to commit or roll back
+    Note over C,DB: the first transaction commits
+    rect rgba(149, 213, 178, 0.18)
+    Note over DB,API: WHERE re-evaluated against the updated version:<br/>state = 'completed' no longer matches
+    DB-->>API: UPDATE 0: someone else got there first, not an error
+    end
+    Note over C: only the winner fires the side effect
+```
 
 > ⚠️ "Including matched rows whose values did not change" is the trap in the trap. If the
 > precondition doesn't exclude the target state, `SET state = 'completed' WHERE id = $1` on an

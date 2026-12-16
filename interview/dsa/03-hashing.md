@@ -32,6 +32,18 @@ That scrambling rule is the **hash function**. Two problems follow straight away
   [file 01 §1.4](01-foundations.md#14-amortised-cost-and-space) again, and it's why insert is
   *amortised* O(1).
 
+```mermaid
+flowchart LR
+    K["key<br/><i>a string, a pair,<br/>a large number</i>"] --> H["<b>hash function</b><br/><i>the fixed scrambling rule</i>"]
+    H --> B["<b>one hole</b><br/><i>never search the whole room</i>"]
+    B --> EQ["compare for <b>equality</b><br/>with the few keys already there<br/><i>a chained list, or probed neighbours</i>"]
+    EQ --> R(["found, or absent"])
+    B -.-> LF["load factor past a threshold:<br/>allocate a bigger table,<br/>re-insert everything<br/><i>why insert is amortised O(1)</i>"]
+
+    style B fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LF fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 Go's built-in `map` has used a Swiss-table design since
 [Go 1.24](https://go.dev/doc/go1.24); Rust's `HashMap` is also Swiss-table based, with
 SipHash 1-3 as its default hash. You don't need the internals for an interview. You need to
@@ -210,6 +222,18 @@ x     sum   need (sum − 7)   count[need]   total   count after this step
 
 Answer: 4.
 
+```
+i:             0    1    2    3    4    5    6    7    8
+prefix[i]:     0    3    7    0    1    4    7    8    4
+               ↑ the {0: 1} seed
+
+two prefix sums 7 apart, the earlier one first, mark one subarray summing to 7:
+               0 ─────── 7                                  [3, 4]
+               0 ─────────────────────────── 7              [3, 4, −7, 1, 3, 3]
+                              0 ──────────── 7              [1, 3, 3]
+                                   1 ──────────── 8         [3, 3, 1]
+```
+
 > ⚠️ **`count[0] = 1` before the loop isn't optional.** It represents the empty prefix, the
 > "sum before anything". Without it, subarrays that start at index 0 are never counted: in the
 > trace, `[3, 4]` and `[3, 4, −7, 1, 3, 3]` would both be missed and you'd return 2. The same
@@ -243,6 +267,36 @@ everything in a group and different across groups, and bucket by it. Two choices
 |---|---|---|
 | The word with its letters sorted | O(m log m) | Simple, works for any alphabet |
 | A count of each letter, `[26]` | O(m) | Faster; relies on a fixed alphabet |
+
+```mermaid
+flowchart LR
+    subgraph WORDS["words"]
+        direction TB
+        W1["eat"]
+        W2["tea"]
+        W3["tan"]
+        W4["ate"]
+        W5["nat"]
+        W6["bat"]
+    end
+    subgraph KEYS["canonical key: letters sorted"]
+        direction TB
+        K1["aet"]
+        K2["ant"]
+        K3["abt"]
+    end
+    W1 --> K1
+    W2 --> K1
+    W4 --> K1
+    W3 --> K2
+    W5 --> K2
+    W6 --> K3
+    K1 --> G1(["[eat, tea, ate]"])
+    K2 --> G2(["[tan, nat]"])
+    K3 --> G3(["[bat]"])
+
+    style KEYS fill:transparent,stroke:#ffb703,stroke-width:2px
+```
 
 ```go
 func groupAnagrams(words []string) [][]string {

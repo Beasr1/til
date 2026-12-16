@@ -52,6 +52,22 @@ step   lo  hi   nums[lo] + nums[hi]   verdict       move
   5     2   3        4 +  6 = 10      found         return (2, 3)
 ```
 
+The same five steps on the grid of every pair the brute force would try:
+
+```
+                       nums[hi] →
+                    3     4     6     8    11
+nums[lo]    1       2     2     2     2     1
+   ↓        3             4     4     3     1
+            4                   5     3     1
+            6                         3     1
+            8                               1
+
+each cell is one pair; its number is the step that disposed of it
+step 1 (hi--) clears the whole 11 column, step 2 (lo++) the rest of the 1 row, …
+5 is the pair found, 4 + 6 = 10: five steps settled all 15 pairs
+```
+
 ```go
 func twoSumSorted(nums []int, target int) (int, int) {
 	lo, hi := 0, len(nums)-1
@@ -231,6 +247,17 @@ right  char  last seen?        left   window      len   best
 > is reported as length 3. The answer is 2. An index older than `left` is outside the window and
 > must be ignored. Generally: `left` must never decrease.
 
+```mermaid
+flowchart TD
+    S["'abba', right = 3, char 'a'<br/>left = 2, the window is 'b'"] --> M["last['a'] = 0"]
+    M --> Q{"is 0 ≥ left?"}
+    Q -->|"with the check: no"| OK["stale index, ignored<br/>left stays 2, window 'ba'<br/><b>length 2</b>"]
+    Q -->|"without the check"| BAD["left = 0 + 1 = 1<br/><b>left moves backwards</b><br/>window 'bba' reported as length 3"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 **Complexity:** `right` advances n times; `left` only increases and never passes `right`, so
 the total work across all iterations is O(n), even when the general template has an inner
 `while`. That's an amortised argument, the same kind as in
@@ -321,6 +348,20 @@ func (r RangeSum) Sum(l, rr int) int { return r.prefix[rr+1] - r.prefix[l] }
 | "At most k distinct", "no repeats", "contains all of…" | variable sliding window with a count map |
 | Many range-sum queries on a fixed array | prefix sums |
 | Subarray sum condition **with negatives** | prefix sums + hash map, not a window |
+
+```mermaid
+flowchart TD
+    P{"what is the problem about?"}
+    P -->|"a pair or triple with<br/>some sum, sorted input"| TP["<b>two pointers</b><br/>from both ends"]
+    P -->|"remove or move elements<br/>in place, O(1) extra space"| RW["<b>read / write pointers</b><br/>same direction"]
+    P -->|"longest / shortest<br/>contiguous range such that…"| MON{"is shrinking an invalid window<br/>the only way to fix it?<br/><i>is the condition monotone?</i>"}
+    P -->|"many range-sum queries<br/>on a fixed array"| PS["<b>prefix sums</b>"]
+    MON -->|"yes: all positive, no repeats,<br/>at most k distinct"| SW["<b>sliding window</b><br/><i>with a count map when<br/>validity depends on counts</i>"]
+    MON -->|"no: a sum with negatives"| PH["<b>prefix sums + hash map</b><br/>file 03 §3.3"]
+
+    style MON fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style SW fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Asked in interviews
 

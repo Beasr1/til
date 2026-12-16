@@ -40,6 +40,18 @@ GitLab does the equivalent with the addresses on a user's profile. The avatar ne
 commit, the contributions graph, the "authored by" link — all of it is a lookup on a string
 you typed into a file.
 
+```mermaid
+flowchart LR
+    CFG["<b>a config file</b><br/>user.email = …"] -->|"copied, no check"| CM["the commit's<br/>author / committer lines<br/><i>hashed into its SHA</i>"]
+    CM -->|push| MATCH{"host: does the email match<br/>an address on an account?"}
+    MATCH -->|yes| ATT["<b>shown as that account's</b><br/>avatar, contributions graph,<br/>'authored by' link"]
+    MATCH -->|no| NOT["not linked to<br/>the account you meant"]
+    CRED["your push credential"] -.->|"unrelated to"| CM
+
+    style CFG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style ATT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ### Author vs committer
 
 Two identities, not one, and they diverge more often than you'd think:
@@ -174,6 +186,24 @@ symlink and you are on an old git, write the real path.
 `includeIf` line sits*. Put the include **above** the `[user]` block and the default email
 is read second and overrides the personal one — the include "works", and has no effect.
 Keep includes at the bottom.
+
+Two silent ways to get the work address in a personal repo:
+
+```mermaid
+flowchart TD
+    R["a repo at ~/code/personal/site"] --> P{"does the gitdir: pattern<br/>end in a slash?"}
+    P -->|"no — gitdir:~/code/personal"| EX["matches a .git at <b>exactly</b><br/>that path, nothing below it"]
+    EX --> WORK1["<b>work address</b><br/><i>no error, no warning</i>"]
+    P -->|"yes — gitdir:~/code/personal/"| REC["becomes ~/code/personal/**<br/>matches recursively"]
+    REC --> ORD{"is the includeIf<br/>below the [user] block?"}
+    ORD -->|"no — above it"| WORK2["default email is read second<br/>and overrides the personal one:<br/><b>work address</b>"]
+    ORD -->|yes| PERS["<b>personal address</b>"]
+    PERS -.-> CHK["confirm, inside the repo:<br/>git config --show-origin user.email"]
+
+    style WORK1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WORK2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style PERS fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ### Matching on the remote instead: `hasconfig:remote.*.url:`
 
@@ -323,6 +353,25 @@ Two caveats from that description: it checks only the most recent commit, and on
 addresses on *your* account — a work address you never added there passes straight through.
 A backstop, not a guardrail.
 
+```mermaid
+flowchart TD
+    C["git commit"] --> A{"<b>Option A</b><br/>is any email configured here?<br/><i>no global email, useConfigOnly</i>"}
+    A -->|no| FA["<b>fatal: no email was given</b><br/>catches 'I didn't set anything'"]
+    A -->|yes| B{"<b>Option B</b><br/>pre-commit hook: is the author<br/>email on the allowed domain?"}
+    B -->|no| FB["<b>exit 1, commit aborted</b><br/>catches 'I set the wrong thing'"]
+    B -->|yes| MADE["commit created"]
+    B -.-> HL["not cloned, skippable<br/>with --no-verify"]
+    MADE --> PUSH["git push"]
+    PUSH --> GH{"GitHub's block: is the most recent<br/>commit's author email one of<br/>your private addresses?"}
+    GH -->|yes| FG["push rejected"]
+    GH -->|no| PUSHED["pushed"]
+    GH -.-> BS["a backstop: one commit,<br/>only your own addresses —<br/>a work address passes through"]
+
+    style FA fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 8.6 Fixing it after the fact
 
 Remember file 1: the email is hashed into the SHA. So there is no "edit the author" — there
@@ -370,6 +419,29 @@ because every collaborator's clone now holds the old chain and must reset or rec
 
 For a personal repo nobody else has cloned, a rewrite is cheap. For anything shared, the
 cost is everyone's afternoon, and mailmap may be the honest compromise.
+
+```mermaid
+flowchart LR
+    WR["commits carrying<br/>the wrong address"] --> MM
+    WR --> FR
+    subgraph MM["display only: .mailmap"]
+        direction TB
+        M1["git log and git shortlog<br/>show the canonical identity"]
+        M2["<b>the old address is still in<br/>every object, in every clone</b>"]
+        M3["not documented as changing<br/>GitHub's attribution"]
+    end
+    subgraph FR["real rewrite: git filter-repo --mailmap"]
+        direction TB
+        F1["every affected commit rebuilt;<br/>every descendant's SHA changes"]
+        F2["force-push <b>every</b> branch and tag;<br/>every collaborator resets or reclones"]
+        F3["<b>doesn't reach forks, other clones,<br/>caches or archives</b>"]
+    end
+    MM -.-> CH1["for anything shared, may be<br/>the honest compromise"]
+    FR -.-> CH2["cheap for a repo nobody else has<br/>cloned — everyone's afternoon otherwise"]
+
+    style M2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style F3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 8.7 If you need proof, not a label: signed commits
 

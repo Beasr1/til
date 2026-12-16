@@ -110,6 +110,22 @@ Two consequences worth stating early:
 - **Compaction** turns a topic into "the latest value per key", a changelog you can rebuild
   current state from. Different semantics, different uses, and not covered further here.
 
+```
+partition 0 of "orders": one log, each group keeps its own bookmark
+
+  deleted by retention  still retained: reading removes nothing
+                        ┌───┬───┬───┬───┬───┬───┬───┬───┐
+    0   1   2   3       │ 4 │ 5 │ 6 │ 7 │ 8 │ 9 │10 │11 │ ← new events appended here
+                        └───┴───┴───┴───┴───┴───┴───┴───┘
+    ▲                             ▲                   ▲
+    │                     search-indexer's       notifier's
+    │                     committed offset    committed offset
+    │                       resumes here        resumes here
+    │
+  a group whose committed offset is back here has been down longer
+  than retention: the events it needed are gone, and nothing warned it
+```
+
 ## Durability, in one setting
 
 When a producer writes with `acks=all`, the leader waits for the in-sync replicas. A topic
@@ -119,6 +135,18 @@ sets `acks` to "all"". Its default is **1**. With the default, `acks=all` can be
 by the leader alone, if the followers have fallen out of sync. A common production pairing
 is replication factor 3 with `min.insync.replicas=2`, so every acknowledged write exists on
 at least two brokers.
+
+```mermaid
+flowchart LR
+    W["producer writes<br/>with acks=all"] --> Q{"min.insync.replicas?"}
+    Q -->|"1, the default"| D1["if the followers have fallen<br/>out of sync, the <b>leader alone</b><br/>satisfies acks=all"]
+    Q -->|"2, with replication factor 3"| D2["the write succeeds only with<br/>at least two in-sync replicas,<br/>leader included"]
+    D1 --> R1["the acknowledged write may<br/>exist on <b>one</b> broker"]
+    D2 --> R2["every acknowledged write exists<br/>on <b>at least two</b> brokers"]
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Where the cluster's own state lives
 

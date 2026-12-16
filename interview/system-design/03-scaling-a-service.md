@@ -46,6 +46,26 @@ lose them without users noticing.
 > down or dies, and its users are logged out. It also unbalances load. Fine as a stopgap;
 > a poor answer to "how do you scale this?"
 
+```mermaid
+flowchart LR
+    subgraph ST["sticky sessions — the session lives in one server's memory"]
+        direction TB
+        U1["user"] --> LB1["load balancer<br/>always the same server"]
+        LB1 --> S1["server A<br/>holds the session"]
+        S1 -.->|"deployed, scaled down<br/>or dies"| OUT["<b>its users are logged out</b><br/>and load is unbalanced"]
+    end
+    subgraph SL["stateless — the session lives somewhere shared"]
+        direction TB
+        U2["user"] --> LB2["load balancer<br/>any server"]
+        LB2 --> S2["server A, B or C"]
+        S2 --> R[("shared store<br/>(Redis)")]
+        S2 -.-> OK["add, remove or lose servers<br/>without users noticing"]
+    end
+
+    style OUT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 3.3 Load balancers
 
 A **load balancer** is the single address clients talk to, which forwards each connection
@@ -82,6 +102,27 @@ survive machines coming and going.
 > with one busy connection pins all its load on one server. The fix is a layer-7 balancer
 > that understands HTTP/2, or client-side balancing. People discover this when one pod
 > runs at 90% CPU and its neighbours at 5%.
+
+```mermaid
+flowchart LR
+    subgraph L4["layer 4 — balances connections"]
+        direction TB
+        C1["one client, one busy<br/>HTTP/2 connection<br/><i>many gRPC requests on it</i>"] --> NLB["L4 balancer<br/>each connection → one target<br/>for the life of the connection"]
+        NLB --> P1["pod A<br/><b>90% CPU</b>"]
+        NLB -.- P2["pod B<br/>5%"]
+        NLB -.- P3["pod C<br/>5%"]
+    end
+    subgraph L7["the fix — balance requests, not connections"]
+        direction TB
+        C2["the same client,<br/>the same connection"] --> ALB["L7 balancer that understands HTTP/2,<br/>or client-side balancing<br/><b>decides per request</b>"]
+        ALB --> Q1["pod A"]
+        ALB --> Q2["pod B"]
+        ALB --> Q3["pod C"]
+    end
+
+    style P1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ALB fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ### Choosing a server
 

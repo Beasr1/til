@@ -165,6 +165,19 @@ Two things to be honest about:
   CT has moved from the RFC 6962 design to RFC 9162; don't quote either as "what browsers
   use" without checking.
 
+```mermaid
+flowchart TD
+    CA["<b>a CA your browser already trusts</b><br/><i>the trust anchor</i>"] -->|signs| CERT["<b>certificate</b><br/>binds a public key to a domain name"]
+    CERT --> KEY["the site's public key,<br/>now believed to be the domain's"]
+    CA -.-> RISK["any trusted CA can issue<br/>a certificate for any domain"]
+    CERT -->|"the CA submits it"| LOG[("CT logs<br/>public, append-only,<br/>built on Merkle trees")]
+    LOG -->|"the logs catch nothing themselves"| MON["domain owners monitor them<br/>for certificates they didn't request"]
+    MON --> SEEN["<b>misissuance made visible</b><br/>not prevented"]
+
+    style RISK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SEEN fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The general idea transfers: when you can't stop a trusted party from vouching wrongly,
 make every act of vouching public so the wrong ones can be found.
 

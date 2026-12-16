@@ -183,6 +183,33 @@ signals the host by issuing a STALL handshake on the control endpoint. The host 
 a DFU class-specific request, called `DFU_GETSTATUS` … to determine the nature of the
 problem" (§6.1). So a stall is not the answer; it is the prompt to go and ask for one.
 
+```mermaid
+sequenceDiagram
+    participant H as host
+    participant D as device
+    loop every block
+        H->>D: DFU_DNLOAD, wBlockNum, the block
+        H->>D: DFU_GETSTATUS
+        D-->>H: block in progress. bState dfuDNBUSY, bwPollTimeout
+        alt host waits at least bwPollTimeout
+            H->>D: DFU_GETSTATUS
+            D-->>H: bState dfuDNLOAD-IDLE, ready for the next block
+        else host asks early
+            rect rgba(255, 143, 163, 0.18)
+            H->>D: DFU_GETSTATUS
+            D--xH: STALL, enters dfuERROR
+            Note over H,D: stuck until DFU_CLRSTATUS
+            end
+        end
+    end
+    rect rgba(149, 213, 178, 0.18)
+    H->>D: DFU_DNLOAD, wLength = 0. The I'm-finished marker
+    Note over D: dfuMANIFEST-SYNC
+    H->>D: DFU_GETSTATUS
+    Note over D: dfuMANIFEST. Manifestation begins
+    end
+```
+
 ## Uploading — the reason backups are possible
 
 `DFU_UPLOAD` is the inverse, and it is the quietly important half of this chapter:

@@ -124,6 +124,19 @@ there's little the app alone can do about it. For *"I want the modified app to b
 the backend as the genuine one"*, it loses at the server — provided the server actually checks
 app identity rather than trusting the client. That gap is the entire argument for file 10.
 
+```mermaid
+flowchart TD
+    G{"what does the static<br/>attacker want?"}
+    G -->|"run a cracked copy<br/>on their own phone"| WIN["<b>basically wins</b><br/>little the app alone can do"]
+    G -->|"the modified app accepted by<br/>the backend as the genuine one"| SRV{"does the server check app<br/>identity, or trust the client?"}
+    SRV -->|"checks it"| LOSE["<b>loses at the server</b><br/>the new certificate won't match<br/>what the server expects"]
+    SRV -->|"trusts the client"| GAP["no loss here either:<br/>the gap file 10 exists for"]
+
+    style WIN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style LOSE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > ⚠️ Two classic pipeline failures, both from file 03's rules. First: installing the rebuilt
 > APK fails with a no-certificate error — you forgot to re-sign. Second: it fails signature
 > verification after signing — you ran `zipalign` *after* `apksigner` instead of before, so

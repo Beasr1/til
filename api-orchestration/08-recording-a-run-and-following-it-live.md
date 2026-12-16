@@ -427,6 +427,26 @@ So the start-up sweep needs either a deployment that stops one process before st
 next, or an owner and a heartbeat on every run, the **lease** from file 04 §4.6, so that it
 fails only runs whose owner has stopped renewing.
 
+```mermaid
+sequenceDiagram
+    participant O as old process
+    participant DB as run record
+    participant N as new process
+    Note over O,N: RollingUpdate starts the new pod before the old one stops:<br/>one replica surges to two
+    O->>DB: run R: running
+    N->>DB: start-up sweep: which runs are still marked running?
+    DB-->>N: R, which the old process is executing right now
+    rect rgba(255, 143, 163, 0.18)
+    N->>DB: R: failed, interrupted
+    Note over O: still executing R
+    O->>DB: R: succeeded
+    Note over DB: either succeeded lands over failed, after anyone watching<br/>has acted on the failure, or a write conditional on running<br/>is refused, and the record says a successful run failed
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over O,N: safe only if the old process stops before the new one starts,<br/>or the sweep fails just the runs whose owner stopped renewing its lease
+    end
+```
+
 A restart takes the in-memory event log of §8.7 with it. A browser that reconnects after one
 gets the run's final state from the database, `failed: interrupted`, not a replay. That's also
 why §8.5's event ids can start at 1 for every run: no run outlives the process that numbered
@@ -745,6 +765,37 @@ Three things in the code are easy to get wrong:
   `append` makes a fresh channel for the next event. A channel send would wake one client.
 - **An id the log never issued means start again.** A `Last-Event-ID` larger than the log, as
   after the restart in §8.4, gets the whole log, not silence.
+
+Here is client B's connection from the transcript, as the server's pieces see it:
+
+```mermaid
+sequenceDiagram
+    participant R as fakeRun, standing in for the scheduler
+    participant L as runLog
+    participant H as serve, B's handler
+    participant B as client B
+    Note over L: events 1 to 3 already appended
+    B->>H: GET, Last-Event-ID: 1
+    rect rgba(149, 213, 178, 0.18)
+    H->>L: since(1)
+    L-->>H: events 2 and 3, next 3, not done, and changed
+    Note over L,H: one lock covers all four
+    end
+    H-->>B: id: 2, id: 3, at once (4.2 s)
+    Note over H: waits on changed, or the keep-alive timer
+    R->>L: append event 4
+    L-->>H: closes changed: every waiting client wakes
+    H->>L: since(3)
+    L-->>H: event 4
+    H-->>B: id: 4, live (5.0 s), the same moment as A
+    Note over H: a second with nothing sent
+    H-->>B: a keep-alive comment (6.0 s)
+    R->>L: append event 5, the run's outcome, the last
+    L-->>H: closes changed
+    H->>L: since(4)
+    L-->>H: event 5, and done
+    H-->>B: id: 5 (6.5 s), then the response ends
+```
 
 <details><summary>Rust</summary>
 
@@ -1413,6 +1464,29 @@ events with its final state from the database, as one **snapshot** event that re
 the client has, then end the response. Give the snapshot an id the server recognises as final,
 so that a reconnect carrying it gets the 204.
 
+```
+  one run's event log, in memory, numbered from 1 (§8.5's run)
+
+  ┌───────────┬───────────┬───────────┬───────────┬───────────┐
+  │ id 1      │ id 2      │ id 3      │ id 4      │ id 5      │
+  │ step      │ step      │ step      │ step      │ run       │
+  │ user      │ prefs     │ orders    │ crm       │ succeeded │
+  └───────────┴───────────┴───────────┴───────────┴───────────┘
+        ▲           ▲                                   ▲
+        │           │                                   └─ D: Last-Event-ID 5 → 204
+        │           └─ C: Last-Event-ID 2 → 3, 4 and 5 at once
+        └─ B: Last-Event-ID 1 → 2 and 3 at once, then 4 and 5 live
+
+  run starts               run ends                     replay window ends
+  ─┼────────────────────────┼────────────────────────────┼─────────────────────▶ time
+   │ the log grows: late    │ kept for a browser that    │ dropped: a request gets
+   │ joiners, reconnects    │ lost its connection near   │ one snapshot event from
+   │ and live clients       │ the end (a few minutes     │ the database, with an id
+   │ all read from it       │ is defensible, not         │ the server knows is final;
+   │                        │ standard)                  │ a reconnect carrying it
+   │                        │                            │ gets the 204
+```
+
 > **Teacher's aside.** It's natural to think of the live stream as the run's progress and the
 > database as its archive. Reverse it. The record (§8.2) is the truth, and the stream is a
 > cache of recent changes to it, with an expiry. `Last-Event-ID` doesn't make delivery
@@ -1468,6 +1542,24 @@ already had 1,000:
 > the event loop, so they queued in the process before the kernel took any, and the 64th tripped
 > the limit. A browser would reconnect, start its replay, be dropped, and do it again for ever,
 > on the long runs people most want to watch.
+
+```mermaid
+flowchart LR
+    subgraph DROP["drop the client past 64 KiB queued"]
+        direction TB
+        C1["browser connects,<br/>or reconnects with Last-Event-ID"] --> RP["its replay is written in one turn<br/>of the event loop, and queues in the<br/>process before the kernel takes any"]
+        RP --> TR["<b>the limit trips mid-replay</b><br/>dropped before its first byte arrives"]
+        TR -->|"reconnects, for ever"| C1
+    end
+    subgraph CUR["a cursor into the log"]
+        direction TB
+        K1["browser connects"] --> K2["its writer stops while its socket is full:<br/>the client is a position in the log,<br/>not a queue"]
+        K2 --> K3(["all 1,000 events"])
+    end
+
+    style TR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style K3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The cursor kept the stuck client's queue near Node's high-water mark, 65,536 bytes for a
 `ServerResponse` in Node 24 (measured), but it didn't drop it. That's the last piece: a deadline
@@ -1607,6 +1699,23 @@ workflow as its input must not leave the secret in the second one's record, so t
 masked copy while the run reads the real one. And a preview never needs the value: give each
 secret a stand-in, the same text as the mask, and the preview shows the request a run would send,
 with the stand-in in its place.
+
+```mermaid
+flowchart LR
+    CONST[("<b>a named constant</b><br/>$const.crm_token, sealed<br/><i>the definition, its versions<br/>and previews see only the name</i>")]
+    CONST --> RUN["the run reads<br/>the real value"]
+    RUN --> MASK{"<b>mask</b> before anything is written:<br/>every exact copy → [secret crm_token],<br/>longest first"}
+    MASK --> D1["each step's record"]
+    MASK --> D2["the live events"]
+    MASK --> D3["the run's own end"]
+    MASK --> D4["its answer to the caller"]
+    MASK --> D5["the log lines"]
+    MASK --> D6["the input<br/><i>a workflow handed the secret<br/>records a masked copy</i>"]
+    RUN -.->|"cut, encoded, or joined<br/>to other text"| SLIP["copies masking by exact copy<br/>can't find: a net, not a wall"]
+
+    style MASK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SLIP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 The test that earns trust in all this is a search. Run a workflow that sends a secret out, gets
 it echoed back in a response, and fails with it in an error message; then look for the value in

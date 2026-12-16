@@ -44,6 +44,34 @@ spreading:
 - **Differences behind a seam, not inline.** When behaviour differs, prefer a trait with one
   implementation per platform over branches in the middle of shared logic (§2.4).
 
+The first two rules together. Arrows mean "depends on", and they only point down:
+
+```mermaid
+flowchart TB
+    H["<b>Host app</b><br/>Kotlin · Swift · JS"]
+    subgraph EDGE["platform code lives only here"]
+        direction LR
+        P["<b>Platform layer</b><br/>hosting, permissions,<br/>packaging, bindings"]
+        D["<b>Device adapters</b><br/>camera, NFC, network, clock"]
+    end
+    subgraph SHARED["compiles for every target, including a desktop"]
+        direction TB
+        R["<b>Runner</b><br/>knows the flow and the core"]
+        F["<b>Flow</b><br/>knows nothing of the UI toolkit"]
+        C["<b>Core</b><br/>knows nothing of the flow or the UI"]
+    end
+    H --> P --> R
+    R --> F --> C
+    R --> C
+    R ---|"ports"| D
+    C -.-x|"never upward"| F
+    SHARED -.-> DT["the desktop target isn't there to ship:<br/>it lets these layers build and run<br/>on a laptop and in CI, with no device"]
+
+    style EDGE fill:transparent,stroke:#ffb703,stroke-width:2px
+    style SHARED fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style DT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 2.3 One version of everything
 
 The third rule: one workspace and one lockfile for all the shared code and the Rust parts of
@@ -83,6 +111,20 @@ camera seam that exposes every knob of one platform's camera API isn't a seam, i
 with a new name, and the other platforms will struggle to implement it. Ask what the core
 consumes (frames, at roughly this rate, in this format, with a timestamp) and make that the
 trait.
+
+```mermaid
+flowchart LR
+    subgraph SH["shared code"]
+        direction TB
+        USE["the shared code<br/>uses only the trait"] --> PORT["<b>the trait = the port</b><br/>camera frames, at roughly this rate,<br/>in this format, with a timestamp"]
+    end
+    REAL["<b>adapter</b> in the app:<br/>the platform's camera API"] -->|implements| PORT
+    FAKE["<b>adapter</b> in tests:<br/>recorded clips, still images,<br/>synthetic frames"] -->|implements| PORT
+    PORT -.-> NOT["shaped by what the core consumes,<br/>not by every knob one platform's<br/>camera API offers"]
+
+    style PORT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** People think of layers as tidiness, boxes on a diagram. They're really a
 > statement about what can be tested without what. "The flow can be tested without a camera"

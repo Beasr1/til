@@ -80,6 +80,25 @@ exactly the steps that are on a cycle or behind one. Each leftover still has a p
 was never placed, and that parent is a leftover too. To tell the two kinds apart, ask of
 each leftover whether following edges from it leads back to it.
 
+```mermaid
+flowchart TD
+    CNT["count each step's parents:<br/>its <b>in-degree</b>"] --> Q0["queue every step<br/>whose count is zero"]
+    Q0 --> MORE{"anything left<br/>in the queue?"}
+    MORE -->|yes| PLACE["<b>place</b> the next one, and cross it off<br/>as a parent of each of its children"]
+    PLACE --> ZERO["a child whose count<br/>reaches zero joins the queue"]
+    ZERO --> MORE
+    MORE -->|no| ALL{"placed<br/>every step?"}
+    ALL -->|yes| ORDER(["<b>valid</b><br/>the order they were placed in<br/>respects every edge"])
+    ALL -->|no| LEFT["the leftovers: each still waits<br/>on a parent that was never placed"]
+    LEFT --> BACK{"for each leftover: does following<br/>edges from it lead back to it?"}
+    BACK -->|yes| ONC(["<b>on a cycle</b><br/>one of the edges between<br/>these steps has to go"])
+    BACK -->|no| BEH(["<b>behind</b> a cycle<br/>runs once the cycle is fixed"])
+
+    style ORDER fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ONC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BEH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ```go
 // Edge says that To depends on From.
 type Edge struct{ From, To string }
@@ -510,6 +529,24 @@ and the goroutines making calls own nothing. Each one makes one call, sends one 
 exits. The Rust course builds the same shape in
 [rust file 07 §7.2](../rust/07-concurrency-patterns.md#72-a-task-that-owns-the-state).
 
+```mermaid
+flowchart LR
+    subgraph MANY["every step its own goroutine"]
+        direction TB
+        WT["each step's goroutine blocks<br/>on its parents' done channels"] --> DEC["then decides for itself:<br/>should I run? was I skipped?<br/>has the run been cancelled?"]
+        DEC --> SH[("run state that other<br/>goroutines are writing")]
+    end
+    subgraph ONE["one goroutine owns the run"]
+        direction TB
+        OWN["<b>one goroutine</b><br/>owns all of the run's state"] -->|"start"| SG["step goroutine, owns nothing:<br/>makes one call"]
+        SG -->|"one report, then exits"| OWN
+    end
+    SH -.-> LK["every decision needs a lock,<br/>and every lock is a chance<br/>of a deadlock or a race"]
+
+    style LK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OWN fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 2.3 The scheduler loop
 
 Every step moves through a small set of states, and only the owning goroutine moves it:
@@ -531,6 +568,9 @@ stateDiagram-v2
     skipped --> [*]
     upstream_failed --> [*]
     cancelled --> [*]
+    classDef caution fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class skipped caution
+    class upstream_failed caution
 ```
 
 A step is **resolved** once it reaches any of the five final states. `skipped` and
@@ -817,6 +857,30 @@ Three things make the loop safe, and each is a single fact rather than two that 
 > The loop ended cleanly with Kahn's leftover set still `pending`. Validation is the same
 > algorithm run first, with instant steps, so that you find this out before `user` and
 > `prefs` have made their calls rather than after.
+
+The loop as a flowchart; the dotted notes are Kahn's names for each part.
+
+```mermaid
+flowchart TD
+    FILL{"run not cancelled, a slot free,<br/>and a step in <b>ready</b>?"}
+    FILL -->|yes| GO["start the first ready step,<br/>in declaration order,<br/>in a goroutine of its own"]
+    GO --> FILL
+    FILL -->|no| ANY{"anything<br/>running?"}
+    ANY -->|no| DONE(["<b>return the run record</b><br/>nothing in flight,<br/>nothing can start"])
+    ANY -->|yes| WAIT["wait for one report"]
+    WAIT -->|"a response, or<br/>any other error"| RES["<b>resolve</b> the step: succeeded or failed<br/>each child has one parent fewer to wait for<br/><i>failed under fail-fast: cancel the run</i>"]
+    WAIT -->|"cancelled, because the<br/>run's context was"| CAN["mark it cancelled"]
+    RES --> DEC["a child with no parent left to wait for<br/>is decided at once: into <b>ready</b>,<br/>or skipped / upstream_failed,<br/>which resolves its own children in turn"]
+    DEC --> FILL
+    CAN --> FILL
+
+    GO -.-> K1["Kahn: placing a step<br/><i>ready is Kahn's queue, and<br/>placing takes a network call</i>"]
+    RES -.-> K2["Kahn: crossing it off as a parent<br/><i>waiting is the in-degree</i>"]
+    DONE -.-> K3["Kahn's exit condition too:<br/>a cycle's steps are left pending<br/><i>scenario H</i>"]
+
+    style RES fill:#1b4332,stroke:#95d5b2,color:#fff
+    style K3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 <details><summary>Rust (tokio)</summary>
 
@@ -1578,6 +1642,29 @@ can't see" case from file 01 §1.5: `$count(steps.orders.body.orders)` must cope
 transitive: a false condition on `a → b` in the chain `a → b → c → d` skips `b`, `c` and
 `d`.
 
+```mermaid
+flowchart LR
+    subgraph SC["C. crm on all_success"]
+        direction TB
+        CU["user<br/>succeeded, inactive"] -->|"not taken"| CORD["orders<br/>skipped"]
+        CU -->|"taken"| CP["prefs<br/>succeeded"]
+        CORD -->|"not taken"| CC["<b>crm skipped</b><br/>though prefs succeeded"]
+        CP -->|"taken"| CC
+    end
+    subgraph SD["D. crm on none_failed_min_one_success"]
+        direction TB
+        DU["user<br/>succeeded, inactive"] -->|"not taken"| DORD["orders<br/>skipped"]
+        DU -->|"taken"| DP["prefs<br/>succeeded"]
+        DORD -->|"not taken"| DC["<b>crm runs</b><br/>on what it had: user and prefs"]
+        DP -->|"taken"| DC
+    end
+    DC -.-> NOORD["no orders in its document:<br/>its mapping must cope (file 03)"]
+
+    style CC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOORD fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ### Airflow's trigger rules
 
 Airflow has the same machinery under the name **trigger rules**, and its documentation is
@@ -1738,6 +1825,20 @@ that starts a goroutine of its own, which then panics, takes the process down de
 `runStep` (exit status 2). And some failures aren't panics at all: two goroutines writing
 one map produced `fatal error: concurrent map writes`, which no `recover` catches (exit
 status 2 again). Isolating code you truly don't trust needs a separate process.
+
+```mermaid
+flowchart TD
+    P{"what went wrong<br/>in the step's code?"}
+    P -->|"a panic on the step's<br/>own goroutine"| REC["<b>runStep's recover catches it</b><br/>an ordinary failure, the stack in the error,<br/>and the report still sent"]
+    P -->|"a panic on a goroutine<br/>the step started itself"| DIE1["the process exits, status 2<br/><i>recover only catches panics<br/>on its own goroutine</i>"]
+    P -->|"not a panic: fatal error,<br/>concurrent map writes"| DIE2["the process exits, status 2<br/><i>no recover catches it</i>"]
+    DIE1 --> ALL["every run in the process goes with it"]
+    DIE2 --> ALL
+    ALL -.-> SEP["code you truly don't trust<br/>needs a separate process"]
+
+    style REC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### `errgroup` changed its mind about panics
 

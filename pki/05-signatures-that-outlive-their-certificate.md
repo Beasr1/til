@@ -47,7 +47,9 @@ sequenceDiagram
     participant R as Requester
     participant T as TSA
     R->>T: TimeStampReq { messageImprint: SHA-256(data), nonce, certReq }
+    rect rgba(149, 213, 178, 0.18)
     Note over T: never sees the data, only the hash
+    end
     T-->>R: TimeStampResp { status, timeStampToken }
     Note over R: token = CMS SignedData over TSTInfo { genTime, messageImprint, nonce, serialNumber, policy }
 ```
@@ -230,6 +232,20 @@ describe (§5.4.2.2), and exempts DSS updates from a certifying signature's DocM
 > an incremental update, and anything that is *part* of the signed document must be added
 > **before** signing.
 
+```mermaid
+flowchart TD
+    S["a signed PDF<br/><i>ByteRange covers the file as it was when signed</i>"] --> Q{"something has to be<br/>added after signing"}
+    Q -->|"incremental update"| INC["new objects appended after<br/>the original end of file,<br/>earlier bytes <b>exactly as they were</b>"]
+    INC --> GOOD["<b>the signature still covers its revision</b><br/>the addition lives in the next one"]
+    Q -->|"load and write back in full"| RS["objects renumbered, bytes moved"]
+    RS --> BRK["<b>every ByteRange points at the wrong offsets</b><br/>every validator reports the signature broken"]
+    BRK -.-> VIEW["looks fine in a viewer<br/>that doesn't check"]
+
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BRK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style VIEW fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 A cheap invariant to test: for the **last** signature in a file with no later updates,
 `ByteRange[2] + ByteRange[3]` equals the file length. Once a DSS has been appended, that holds
 for the revision instead, and the bytes after it must parse as an incremental update.
@@ -246,6 +262,27 @@ The protection can be extended again "by adding further DSS information to valid
 previous last document time-stamp along with a new document time-stamp", each DSS carrying the
 previous one's values (§5.4.1). The document becomes a stack of revisions, each timestamp
 vouching for everything beneath it.
+
+```
+  later
+    ▲   ┌──────────────────────────────────────────────┐
+    │   │ a new document time-stamp                    │ ◄── covers everything below it
+    │   ├──────────────────────────────────────────────┤
+    │   │ further DSS: validates the previous          │
+    │   │ document time-stamp                          │
+    │   ├──────────────────────────────────────────────┤
+    │   │ document time-stamp                  B-LTA   │ ◄── covers everything below it,
+    │   ├──────────────────────────────────────────────┤     the DSS included
+    │   │ DSS: every certificate and revocation        │
+    │   │ response, the TSA's included          B-LT   │
+    │   ├──────────────────────────────────────────────┤
+    │   │ the document and its signature        B-B    │ ◄── the signature's ByteRange:
+    │   │ + a signature-time-stamp              B-T    │     this revision only
+    │   └──────────────────────────────────────────────┘
+  earlier
+        every revision above the first is an incremental update;
+        the bytes beneath it stay exactly as they were
+```
 
 This is also the defence against algorithm ageing: a signature made with a hash later
 considered weak can still be validated if a POE shows it existed before the weakness mattered

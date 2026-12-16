@@ -121,6 +121,26 @@ Both become available the moment an applet is selected. `6D00` on `READ BINARY` 
 signature of this model: the instruction isn't missing, there is simply nobody to
 implement it yet.
 
+```mermaid
+sequenceDiagram
+    participant T as terminal
+    participant M as card manager (Issuer Security Domain)
+    participant A as applet
+    rect rgba(255, 143, 163, 0.18)
+    Note over T,M: before any selection — SELECT by AID and GET DATA, essentially
+    T->>M: SELECT the MF by FID
+    M-->>T: 6A 86 — incorrect P1/P2
+    T->>M: READ BINARY
+    M-->>T: 6D 00 — nobody to implement it yet
+    end
+    T->>M: SELECT by AID
+    M-->>T: success — the applet is now selected
+    rect rgba(149, 213, 178, 0.18)
+    T->>A: SELECT by FID, READ BINARY
+    A-->>T: answered — the applet implements the file commands
+    end
+```
+
 An applet may present an ISO file tree *inside* itself. So the two models compose:
 
 ```
@@ -140,6 +160,18 @@ card manager (GlobalPlatform)      SELECT by AID · GET DATA
 > about where the AID lands, and on a card where it lands elsewhere the failure is
 > indistinguishable from a missing file. Read the FCI's tag `83` and you know exactly where
 > you are.
+
+```mermaid
+flowchart TD
+    SEL["SELECT the middle applet's AID"] --> IN["you are <b>inside DF 0200</b>,<br/>not above a file tree"]
+    IN --> TRY["SELECT DF 0100"]
+    TRY --> NF["<b>6A82, every time — correctly</b><br/>0100 is a sibling, not a child"]
+    NF -.-> LOOK["indistinguishable from<br/>a missing file"]
+    IN -.-> FCI["<b>read tag 83 of its FCI</b><br/>and you know exactly where you are"]
+
+    style NF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FCI fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Finding out what's actually there
 

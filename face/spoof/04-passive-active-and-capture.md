@@ -45,6 +45,27 @@ For an active check to be worth anything:
 Point 4 gets missed constantly. If the SDK chooses the challenge and reports the outcome,
 an attacker with a modified client controls both.
 
+```mermaid
+sequenceDiagram
+    participant U as User
+    participant C as Client / SDK
+    participant S as Server
+    C->>S: start a check
+    rect rgba(149, 213, 178, 0.18)
+    Note over S: picks the challenge at request time,<br/>from a large space
+    S->>C: the challenge, e.g. turn left
+    end
+    C->>U: shows the challenge
+    U->>C: responds, inside a tight window
+    C->>S: the captured response
+    rect rgba(149, 213, 178, 0.18)
+    Note over S: did the requested thing happen?<br/>not just did something happen
+    end
+    rect rgba(255, 143, 163, 0.18)
+    Note over U,S: if the SDK picks the challenge and reports the outcome,<br/>a modified client controls both
+    end
+```
+
 ## 4.3 Light challenge — the interesting middle
 
 Flash the screen a known colour or sequence, and check the reflection on the face.

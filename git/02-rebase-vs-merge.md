@@ -71,6 +71,17 @@ safe to rebase and force-push all day, and doing so is normal (§5). The stricte
 version ("never rewrite published history") is a useful default for a shared trunk and
 wrong for a personal branch.
 
+```mermaid
+flowchart TD
+    Q{"has anyone else <b>built on</b><br/>these commits?"}
+    Q -->|"no — a feature branch<br/>only you touch"| RB["<b>rebase</b><br/>and force-push — normal (file 5)"]
+    Q -->|"yes — e.g. a long-lived integration<br/>branch with six people on it"| MG["<b>merge</b><br/>rebasing would rewrite commits<br/>they have already built on"]
+    PU["'have I pushed them?'"] -.->|"not the line"| Q
+
+    style Q fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PU fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 2.5 The trap: `git pull` after a rebase
 
 You rebase. You push. Git rejects it. The hint says:
@@ -94,6 +105,17 @@ your rebase   ───────└── X'──Y'──Z' ──┘
 Then the conflicts arrive, because both sides "changed" the same lines. The fix for a
 rejected push after a rebase is never `pull` — it is `--force-with-lease`, which is
 [file 5](05-force-with-lease.md).
+
+```mermaid
+flowchart TD
+    R["you rebase, then push"] --> REJ["<b>push rejected</b><br/>hint: 'use git pull<br/>before pushing again'"]
+    REJ -->|"follow the hint"| PULL["git pull merges<br/>X──Y──Z with X′──Y′──Z′"]
+    PULL --> TWICE["<b>every change twice</b><br/>joined by a merge commit,<br/>then conflicts with itself"]
+    REJ -->|"what's true: you aren't behind,<br/>you hold the same work, new names"| FWL["<b>--force-with-lease</b><br/>(file 5)"]
+
+    style TWICE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FWL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 If you want `pull` to stop suggesting merges entirely:
 

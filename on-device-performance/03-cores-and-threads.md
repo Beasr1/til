@@ -71,6 +71,18 @@ twice:
   that lands on a core with a quarter of the capacity of the fast one holds up the whole
   operation, while the fast core sits finished and idle.
 
+```
+  one small operation, forked across the pool, then joined (schematic, not to scale)
+
+                 split                                               join
+                   │                                                  │
+  fast core        ├─ work ─┤········ finished, idle, waiting ········│
+  slow core        ├─ wake-up ─┤──────────────── work ────────────────┤
+  slow core        ├─ wake-up ─┤─────────── work ────────────┤········│
+                   │                                                  │
+                   └────── the join waits for the slowest piece ──────┘
+```
+
 With large, long operations the split still pays off, because the work dwarfs the overhead.
 A vision model on a phone is hundreds of small operations per frame, and the overhead won.
 
@@ -96,6 +108,19 @@ It reads `cpu_capacity` (falling back to each core's maximum frequency) and neve
 a list of device models. Device lists go stale the week a new phone ships, and they encode
 a guess about the hardware rather than the hardware. The same principle comes back in
 [file 04](04-gpu-or-cpu.md) for GPUs.
+
+```mermaid
+flowchart TD
+    S["at start-up, read each core's <b>cpu_capacity</b><br/><i>falling back to each core's maximum frequency</i>"]
+    S --> Q{"do the cores have<br/>different capacities?"}
+    Q -->|"yes: big.LITTLE"| ONE["<b>one thread, not pinned</b>"]
+    Q -->|"no: symmetric cores,<br/>or no topology information"| PER["one thread per core"]
+    S -.-> NL["never a list of device models:<br/>stale the week a new phone ships"]
+    PER -.-> IOS["<b>left open:</b> iOS has no sysfs,<br/>so an iPhone gets one thread per core.<br/>Not measured"]
+
+    style ONE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style IOS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 One case was left open: Apple's chips also mix performance and efficiency cores, but iOS
 has no sysfs, so the rule above gives an iPhone one thread per core. That wasn't measured.
@@ -141,6 +166,19 @@ So if your code runs embedded, plan for one thread. Move heavy work into a Web W
 needs no shared memory (messages are copied or transferred), so at least the page's main
 thread stays free for input and drawing. Treat threaded builds as an optional extra for the
 browsers and hosts that allow them.
+
+```mermaid
+flowchart TD
+    T["WebAssembly threads"] --> SAB["need <b>SharedArrayBuffer</b>"]
+    SAB --> Q{"secure context, and the <b>entire chain</b><br/>of documents cross-origin isolated?<br/><i>parent frames and child frames</i>"}
+    Q -->|yes| MT["threaded build<br/><i>an optional extra</i>"]
+    Q -->|no| ONE["<b>plan for one thread</b><br/>heavy work in a Web Worker:<br/>no shared memory, messages copied or transferred<br/><i>the page's main thread stays free</i>"]
+    Q -.-> HDR["isolation is two response headers:<br/>Cross-Origin-Opener-Policy: same-origin<br/>Cross-Origin-Embedder-Policy: require-corp"]
+    ONE -.-> EMB["in an iframe you can't isolate yourself<br/>if the host page doesn't send them.<br/>Document-Isolation-Policy is per frame,<br/>but shipping in Chrome 137 for desktop only"]
+
+    style ONE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style EMB fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Check yourself
 

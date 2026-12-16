@@ -109,6 +109,25 @@ depend on which finished first, which is what file 01 §1.5's second rule exists
 And it has to say what happens to the late arrivals. WCP-9's page describes a blocking and a
 cancelling variant for that.
 
+```mermaid
+flowchart LR
+    subgraph WAIT["AND-join, OR-join, XOR merge: file 02's loop"]
+        direction LR
+        WA["parent 1"] -->|"taken"| WJ{"decides once<br/><b>every edge has an outcome</b>,<br/>then applies its rule"}
+        WB["parent 2"] -->|"not taken"| WJ
+    end
+    subgraph FIRST["first-come, or discriminator: one_success"]
+        direction LR
+        FA["parent 1<br/><i>finished first</i>"] -->|"taken"| FJ{"fires on the<br/><b>first edge taken</b>,<br/>before the others have outcomes"}
+        FB["parent 2<br/><i>finished later</i>"] -.->|"late: blocked or cancelled"| FJ
+    end
+    FJ -.-> TIME["which parents the join finds finished<br/>depends on which finished first:<br/><b>the document depends on timing</b>"]
+
+    style WJ fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FJ fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style TIME fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 **Airflow counts; it doesn't name.** Every one of its thirteen rules speaks of a task's parents
 as a group: "All upstream tasks…", "At least one upstream task…". The nearest it comes to
 naming one is `all_done_setup_success`, which singles out setup tasks. None says that this
@@ -212,6 +231,26 @@ credits WebSphere MQ with one for this very reason: "dead path elimination where
 > is the easiest join there is: wait until every edge has an outcome, then look. What you pay
 > is a graph without cycles, because dead-path elimination only finishes when every path does.
 
+```mermaid
+flowchart LR
+    subgraph TOK["a token engine"]
+        direction TB
+        T1["a branch not taken:<br/>no token comes"] --> T2["silence looks the<br/>same as slowness"]
+        T2 --> T3["the join searches every path<br/>from every token in the diagram<br/>for anything that might still arrive"]
+        T3 -.-> T4["costly in general and, with cycles,<br/>the vicious circle: no agreed meaning"]
+    end
+    subgraph DPE["file 02's scheduler: dead-path elimination"]
+        direction TB
+        D1["a branch not taken:<br/>its edges become <b>not taken</b>,<br/>and the skip cascades down every path"] --> D2["every edge into the join<br/>eventually has an outcome"]
+        D2 --> D3["the join <b>counts</b><br/>no look-ahead, no paths"]
+        D3 -.-> D4["the price: a graph<br/>without cycles"]
+    end
+
+    style T4 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style D3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style D4 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 9.3 Join conditions and required edges
 
 The problem's third column needs a condition over named edges: `orders`'s edge was taken, and
@@ -289,6 +328,19 @@ So the flag lives in one place, the definition, and the scheduler and the editor
 there. It's [file 03 §3.5](03-mapping-data-between-steps.md#35-preview-and-execution-must-use-the-same-evaluator)'s
 lesson again. When the editor and the engine each evaluate a mapping, they must share an
 evaluator; when they each decide what a join may find missing, they must share a rule.
+
+```mermaid
+flowchart TD
+    DEF[("<b>the definition</b><br/>the edge from orders into crm is required<br/><i>the one place the flag lives</i>")]
+    DEF --> GATE["<b>the gate</b>: the scheduler<br/>won't run crm unless the edge<br/>from orders was taken"]
+    DEF --> PROM["<b>the promise</b>: the editor<br/>crm's mapping may read steps.orders<br/>without checking it's there"]
+    GATE -.->|"the editor doesn't say so"| NOPROM["gate without the promise:<br/>the runs are right, but the author<br/>writes checks for absences<br/>that can't happen"]
+    PROM -.->|"the scheduler ignores the flag"| NOGATE["<b>promise without the gate</b><br/>the first inactive user: crm runs,<br/>counts no orders, and the CRM stores<br/>a customer with none<br/><i>nothing fails, so nothing alerts</i>"]
+
+    style DEF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOPROM fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NOGATE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 > ⚠️ **Two outcomes aren't enough.** A BPEL link is true or false, and a failure becomes a
 > false. The standard's own commentary on dead-path elimination: if an invocation inside a
@@ -614,6 +666,36 @@ void flow(boolean flag) {
 `k` is assigned on every run, and javac 26.0.2 rejects the program anyway, with
 `error: variable k might not have been initialized`: a may-fact, in the compiler's own words.
 `notify` is the same program, written as a workflow.
+
+Each step below is labelled with how the analysis says it may have ended, in the runs in which
+`crm` runs:
+
+```mermaid
+flowchart LR
+    subgraph GA["graph A"]
+        direction LR
+        AU["user<br/>2xx"] -->|"active"| AO["orders<br/>2xx"]
+        AU --> AP["prefs<br/>2xx, 400"]
+        AP -->|"400"| AF["fallback<br/><b>2xx, missing</b>"]
+        AO ==>|"required"| AC["crm"]
+        AP -->|"2xx"| AC
+        AF --> AC
+    end
+    subgraph GB["graph B"]
+        direction LR
+        BU["user<br/>2xx"] -->|"active"| BO["orders<br/>2xx"]
+        BU --> BP["prefs<br/>2xx, 400"]
+        BP -->|"2xx"| BN["notify<br/><b>2xx, missing</b>"]
+        BP -->|"400"| BN
+        BO ==>|"required"| BC["crm"]
+        BN --> BC
+    end
+    AF -.-> NA["true: fallback runs<br/>only on a 400"]
+    BN -.-> NB["a false alarm: prefs answered<br/>one or the other, so notify<br/>certainly ran<br/><i>sound, not complete</i>"]
+
+    style NA fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NB fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 I checked the claim of soundness rather than trust it. A brute-force program enumerates every
 combination of answers and every truth value of every condition, applies §9.3's rule, and
@@ -1145,6 +1227,34 @@ statement, a call to panic, an infinite loop, or similar constructs". With Go 1.
 `./main.go:7:2: unreachable code`. The same split suits an editor. A join that can never run is
 always a mistake in the definition, so refuse to publish it, as Java refuses to compile. A
 dead optional edge wastes a call and breaks nothing, so warn, as vet does.
+
+```mermaid
+flowchart LR
+    subgraph GC["graph C: crm needs orders, prefs and fallback"]
+        direction LR
+        CU["user"] -->|"active"| CO["orders"]
+        CU --> CP["prefs"]
+        CP -->|"400"| CF["fallback"]
+        CO ==>|"required"| CC["crm"]
+        CP ==>|"2xx, required"| CC
+        CF ==>|"required"| CC
+    end
+    subgraph GD["graph D: crm needs orders and prefs, fallback is optional"]
+        direction LR
+        DU["user"] -->|"active"| DO["orders"]
+        DU --> DP["prefs"]
+        DP -->|"400"| DF["fallback"]
+        DO ==>|"required"| DC["crm"]
+        DP ==>|"2xx, required"| DC
+        DF -.->|"dead"| DC
+    end
+    CC -.-> CN["<b>crm never runs</b><br/>prefs's edge needs a 2xx, fallback's needs<br/>fallback to have run, which needs a 400:<br/>prefs has no answer left<br/>→ refuse to publish"]
+    DF -.-> DN["<b>never taken when crm runs</b><br/>fallback still runs on every 400,<br/>and its answer goes nowhere<br/>→ warn"]
+
+    style CC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style CN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 This check is conservative too, in the same direction as Java's: §14.22 accepts
 `while (n > 7) k = 2;` after `int n = 5;`, "even though the value of n is known at compile

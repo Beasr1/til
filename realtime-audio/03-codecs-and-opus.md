@@ -34,6 +34,16 @@ headers in front of it:
 | UDP | 8 bytes | RFC 768 |
 | RTP (if used) | 12 bytes (fixed part) | [RFC 3550 §5.1](https://www.rfc-editor.org/rfc/rfc3550.html#section-5.1) |
 
+```
+one 20 ms Opus packet at 32 kbit/s over IPv4 + UDP + RTP, 1 character = 2 bytes:
+
+┌──────────┬────┬──────┬────────────────────────────────────────┐
+│ IPv4     │UDP │ RTP  │ Opus payload                           │
+│ 20 B     │8 B │ 12 B │ 80 B                                   │
+└──────────┴────┴──────┴────────────────────────────────────────┘
+└──── headers: 40 B ───┘
+```
+
 IPv4 + UDP + RTP is 40 bytes on every packet, half again the size of the 80-byte payload.
 Encryption and any tunnelling add more. That's why frame size matters for bandwidth, not
 just latency.
@@ -94,6 +104,29 @@ long-term is pitch, short-term is the vocal-tract shape.
 bands that "(roughly) follow the Bark scale, i.e., the scale of the ear's critical bands"
 (§4.3). Each band's **energy** is coded explicitly, and only then the finer detail of its
 shape, so the overall tone colour survives even when the detail is coarse.
+
+```mermaid
+flowchart LR
+    subgraph SILK["SILK layer: linear prediction"]
+        direction TB
+        S1["a model of how speech is <b>made</b>:<br/>a buzz or hiss from the throat,<br/>shaped by the mouth and nose"]
+        S2["sends: the filter's shape,<br/>the pitch, a coarse description<br/>of what's left over"]
+        S3["<b>sounds the same</b><br/>without matching the waveform<br/>sample for sample"]
+        S1 --> S2 --> S3
+    end
+    subgraph CELT["CELT layer: transform coding"]
+        direction TB
+        C1["the frame as <b>frequencies</b>,<br/>in bands that roughly follow<br/>the ear's critical bands"]
+        C2["sends: each band's energy first,<br/>then the finer detail of its shape"]
+        C3["<b>tone colour survives</b><br/>even when the detail is coarse"]
+        C1 --> C2 --> C3
+    end
+    SILK -.-> SN["more efficient for<br/>low speech frequencies"]
+    CELT -.-> CN["more efficient for music and<br/>higher speech frequencies"]
+
+    style S3 fill:#264653,stroke:#8ecae6,color:#fff
+    style C3 fill:#4a2545,stroke:#e0aaff,color:#fff
+```
 
 What gets discarded, in both:
 
@@ -180,6 +213,18 @@ needs 2.5 ms for its overlapping windows, which "cannot be reduced in the encode
 it is needed for the MDCT overlap". The 26.5 ms figure you'll see quoted for Opus is this
 default: 20 ms frame plus 6.5 ms look-ahead. It's the encoder's *algorithmic* delay only;
 encode/decode compute time and everything else in file 05's budget come on top.
+
+```
+Opus algorithmic delay with 20 ms frames, 2 characters to the millisecond:
+
+                      ◄───────── collect the frame ──────────► ◄ look-ahead ►
+                     ┌────────────────────────────────────────┬─────┬────────┐
+VOIP / AUDIO         │ 20 ms frame: 960 samples at 48 kHz     │ 2.5 │ 4 ms   │  26.5 ms
+                     └────────────────────────────────────────┴─────┴────────┘
+                     ┌────────────────────────────────────────┬─────┐
+RESTRICTED_LOWDELAY  │ 20 ms frame: 960 samples at 48 kHz     │ 2.5 │           22.5 ms
+                     └────────────────────────────────────────┴─────┘
+```
 
 > ⚠️ **Opus has a short list of legal frame sizes and input rates.** The encoder accepts
 > input at 8, 12, 16, 24 or 48 kHz only, and frames of exactly 120, 240, 480, 960, 1,920 or

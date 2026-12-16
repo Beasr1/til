@@ -22,6 +22,25 @@ The fifth step is what makes the check survivable. Some growth is worth it, and 
 that can't move gets switched off. A budget that moves only with a written reason turns
 every increase into a decision someone made.
 
+```mermaid
+flowchart TD
+    B["<b>1. Build</b> the release artefacts<br/>exactly as you ship them, per platform"]
+    M["<b>2. Measure the delivered size</b><br/>each package compressed the way<br/>its channel compresses it"]
+    C["<b>3. Compare</b> with the main branch<br/>or the last release"]
+    Q{"growth past<br/>the threshold?"}
+    PASS(["pass"])
+    FAIL["<b>4. Fail, and print the diff</b><br/>which file, which section, which crates"]
+    RAISE["<b>5. The pull request raises the budget</b><br/>with the reason written down"]
+    B --> M --> C --> Q
+    Q -->|no| PASS
+    Q -->|yes| FAIL
+    FAIL -.->|"growth worth it"| RAISE
+    RAISE -.-> WHY["every increase becomes<br/>a decision someone made"]
+
+    style M fill:#1b4332,stroke:#95d5b2,color:#fff
+    style RAISE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 8.2 Thresholds
 
 A threshold in percent catches a large relative change in a small artefact and misses a
@@ -51,6 +70,18 @@ The fonts case from [file 06 §6.2](06-assets-fonts-and-models.md#62-the-fonts-n
 is the argument for the second list: one platform's packaging honoured the toolkit's list
 and another copied every resource directory. A check that failed on any font outside the
 expected seven would have caught it the day it happened.
+
+```mermaid
+flowchart TD
+    D["a packaging change drops a model file"] --> S["the package gets smaller"]
+    S --> SB["size budget: <b>passes</b><br/>and the app is broken"]
+    S --> CC["contents check, <b>must contain</b>:<br/>each model. <b>Fails</b>"]
+    F["every resource directory copied:<br/>fallback fonts in the package"] --> CC2["contents check, <b>must not contain</b>:<br/>fallback fonts nobody draws. <b>Fails</b>"]
+
+    style SB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style CC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CC2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Local build paths deserve their own line on the second list, because stripping doesn't
 remove them. They live in allocated read-only data, as the file names in panic messages.

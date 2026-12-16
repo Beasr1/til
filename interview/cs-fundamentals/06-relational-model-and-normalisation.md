@@ -129,6 +129,26 @@ All three anomalies are here. Dr Rao's phone is stored twice (**update anomaly**
 can't add a course nobody's taking (**insertion anomaly**). If Ravi drops CS101 and Asha
 does too, the fact that Dr Rao teaches it disappears (**deletion anomaly**).
 
+The same dependencies, sorted by what each one is a fact about:
+
+```mermaid
+flowchart LR
+    KEY["<b>student_id, course_id</b><br/><i>the whole key</i>"] --> GR["grade"]
+    SID["student_id<br/><i>part of the key</i>"] --> SN["student_name"]
+    CID["course_id<br/><i>part of the key</i>"] --> CN["course_name"]
+    CID --> INS["instructor"]
+    INS --> PH["instructor_phone"]
+    GR -.-> WHOLE["a fact about <b>the whole key</b>"]
+    SN -.-> PART["facts about <b>part</b> of the key"]
+    CN -.-> PART
+    INS -.-> PART
+    PH -.-> NONKEY["a fact about <b>a non-key column</b><br/><i>Dr Rao's phone, stored twice</i>"]
+
+    style WHOLE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PART fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NONKEY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ### Second normal form: the whole key
 
 **2NF**: 1NF, and no non-key attribute depends on only *part* of a composite key (no
@@ -195,6 +215,17 @@ redundancy is gone, but look at what's lost: the rule "a student has only one tu
 subject" (`student, subject → tutor`) no longer lives inside any one table. Two rows in
 `student_tutor` could give a student two Physics tutors, and no single-table constraint
 can stop it.
+
+```mermaid
+flowchart LR
+    TUT["<b>tutoring</b>(student, subject, tutor)<br/><i>in 3NF, not in BCNF</i>"] --> TS["<b>tutor_subject</b>(tutor, subject)"]
+    TUT --> ST["<b>student_tutor</b>(student, tutor)"]
+    TS -.-> GAIN["'Dr Rao teaches Physics'<br/>stored once"]
+    ST -.-> LOST["student, subject → tutor<br/>lives in <b>no single table</b><br/><i>a student could get<br/>two Physics tutors</i>"]
+
+    style GAIN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LOST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 That trade-off is the textbook result worth knowing (Silberschatz, Korth & Sudarshan,
 *Database System Concepts*, 7th ed., 2019): a **lossless** decomposition into **3NF**

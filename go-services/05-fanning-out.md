@@ -58,6 +58,18 @@ the stuck worker and the one waiting on the `WaitGroup`. Nothing will ever unblo
 such request adds two to the goroutine count (chapter 1: blocked goroutines are never
 collected).
 
+```mermaid
+flowchart TD
+    W5["<b>worker 5 sends</b><br/>the buffer of 4 is full"] -->|"blocks, so it never returns"| WG["wg.Wait() never returns"]
+    WG --> DN["done never closes"]
+    DN -.->|"and nobody reads until it does"| W5
+    DN --> REQ["the request waits until its deadline and fails<br/><i>no deadline: it waits for ever</i>"]
+    WG -.-> LEAK["<b>2 goroutines blocked permanently</b><br/>the stuck worker and the one waiting<br/>on the WaitGroup: +2 per request"]
+
+    style W5 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > ⚠️ The bug is easiest to introduce in a **merge**. One branch adds a source and bumps
 > `wg.Add`, another branch changes the buffer sizes, and the merged result compiles with
 > numbers that no longer agree. Nothing flags it in review, because each side's diff was
@@ -108,6 +120,27 @@ others to stop.
 
 The cancellation only helps if each task passes `ctx` to whatever it calls. A task that
 ignores it runs to completion and `Wait` waits for it.
+
+```mermaid
+sequenceDiagram
+    participant C as caller
+    participant G as errgroup
+    participant A as task A
+    participant B as task B
+    participant TC as task C
+    C->>G: g.Go(A), g.Go(B), g.Go(C), then g.Wait()
+    A-->>G: returns a non-nil error
+    G->>B: ctx cancelled
+    G->>TC: ctx cancelled
+    rect rgba(149, 213, 178, 0.18)
+    B-->>G: passed ctx to its calls: returns at once
+    end
+    rect rgba(255, 143, 163, 0.18)
+    Note over TC: ignores ctx, runs to completion
+    TC-->>G: returns, later
+    end
+    G-->>C: Wait returns the first error, once every task has returned
+```
 
 For many tasks, `SetLimit` caps concurrency: "SetLimit limits the number of active goroutines
 in this group to at most n." Use it when the fan-out is over a list whose length you don't
@@ -222,6 +255,25 @@ go func() {
 send from defer: err = lookup panicked: assignment to entry in nil map
 ```
 
+```mermaid
+flowchart LR
+    subgraph LAST["send as the goroutine's last line"]
+        direction TB
+        P1["lookup panics"] --> R1["the helper recovers it"]
+        R1 --> S1["the send never runs"]
+        S1 --> W1["<b>the receiver waits for ever</b><br/>a crash turned into a hang"]
+    end
+    subgraph DEF["send from a deferred function"]
+        direction TB
+        P2["lookup panics"] --> R2["the deferred function runs anyway<br/>recover() sets res.err"]
+        R2 --> S2["ch &lt;- res"]
+        S2 --> W2["<b>the receiver learns why</b><br/>lookup panicked: …"]
+    end
+
+    style W1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style W2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The spec's [defer rule](https://go.dev/ref/spec#Defer_statements) is what makes this work: deferred
 functions are invoked "immediately before the surrounding function returns", and during a panic,
 "Any functions deferred by F are then executed as usual." `errgroup` gets the same guarantee for
@@ -313,6 +365,15 @@ an error even if nothing bad happened." Wrapping makes it worse. `errors.Is` cal
 ```
 typed nil == nil: false
 recovered: runtime error: invalid memory address or nil pointer dereference
+```
+
+```
+a nil *AppError returned as an error         a literal return nil
+
+  ┌────────────────┬─────────┐                ┌────────────────┬─────────┐
+  │ T = *AppError  │ V = nil │                │ T unset        │ V unset │
+  └────────────────┴─────────┘                └────────────────┴─────────┘
+  T is set, so err != nil                     both unset: the only nil error
 ```
 
 Return `error` from every function that can fail, and write a literal `return nil` on success. If a

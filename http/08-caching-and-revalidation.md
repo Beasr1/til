@@ -137,6 +137,26 @@ Cache-Control: no-cache
 One round trip, no body, and the browser uses the copy it had. That's the usual story. The
 next two sections are about what it leaves out.
 
+```mermaid
+flowchart TD
+    REQ["the page asks for a URL"] --> ST{"a stored copy?"}
+    ST -->|"no — or it was no-store"| FULL["a full 200<br/>the whole body comes back"]
+    ST -->|yes| FR{"<b>fresh?</b><br/>freshness_lifetime &gt; current_age"}
+    FR -->|"yes, and not no-cache"| USE["<b>reuse it</b><br/>the server never hears about it"]
+    FR -->|"no — or no-cache"| VAL{"a validator?"}
+    VAL -->|ETag| INM["send If-None-Match"]
+    VAL -->|"only Last-Modified"| IMS["send If-Modified-Since"]
+    VAL -->|"neither: nothing to compare"| FULL
+    INM --> ANS{"server: unchanged?"}
+    IMS --> ANS
+    ANS -->|yes| R304["<b>304 Not Modified</b><br/>one round trip, no body,<br/>the stored copy is used"]
+    ANS -->|no| FULL
+    FR -.-> LT["the lifetime: max-age, or a guess from<br/>Last-Modified — typically 10% of the<br/>time since, a heuristic expiration time"]
+
+    style USE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style R304 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## What a 304 must carry
 
 RFC 9110 [§15.4.5](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.5) defines
@@ -236,6 +256,19 @@ WebKit's check opens with a special case, before it even looks at the list:
 means "take the 304's value". All three
 agree with the RFC's example and keep the stored `Content-Type`. None of them protects the
 stored policy.
+
+```mermaid
+flowchart TD
+    H["each header field on the 304"] --> Q{"on the engine's<br/><b>deny-list</b>?"}
+    Q -->|"yes — Content-Type, Content-Encoding,<br/>Content-Length, ETag, hop-by-hop fields…"| KEEP["the stored value is kept"]
+    Q -->|"no — Cache-Control, Date, Vary,<br/>Content-Security-Policy, anything else"| REP["<b>the 304's value replaces<br/>the stored one</b>"]
+    KEEP --> MERGED[("stored response:<br/>the old body, merged headers")]
+    REP --> MERGED
+    REP -.-> N["none of the three engines<br/>protects the stored policy"]
+
+    style REP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** The usual mental model of a 304 is a yes/no answer: "still good". The
 > RFC's model is a partial response: "still good, and here are the current headers". The body
@@ -414,6 +447,23 @@ nothing, since a policy only acts on a page or a worker. Where it doesn't hold, 
 policy from something the 304 still has, such as the URL, as the table asks for the fields a
 304 must carry.
 
+```mermaid
+flowchart LR
+    subgraph F1["fix 1 — no policy on a 304"]
+        direction TB
+        A1["the 304 says nothing<br/>about the policy"] --> A2["the stored copy keeps the<br/>policy its 200 delivered"]
+        A2 -.-> A3["<b>cost:</b> a policy-only deploy reaches<br/>returning visitors only when the page<br/>itself changes — a new ETag, a 200"]
+    end
+    subgraph F2["fix 2 — the page's policy on a 304"]
+        direction TB
+        B1["the 304 carries<br/>the page policy"] --> B2["each revalidation writes the<br/>current policy over the stored one"]
+        B2 -.-> B3["<b>cost:</b> assumes every 304<br/>from this server is for a page"]
+    end
+
+    style A3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style B3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 What each fix does for a browser that already holds a poisoned copy is question 6 below. Work
 it out before you deploy either.
 
@@ -473,6 +523,26 @@ A browser that reads the document through the proxy gets `W/"42"`, and every sav
 gets `412`. Reading again doesn't help, since it gets `W/"42"` again. I didn't run Apache,
 but by the same reasoning its default fails too: a suffixed tag is no tag the server minted,
 so a strong comparison can't match it.
+
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant P as nginx, gzip on
+    participant S as Server
+    B->>P: GET /doc, Accept-Encoding: gzip
+    P->>S: GET /doc
+    S->>P: 200, ETag: "42"
+    Note over P: gzip changes the bytes,<br/>so the strong tag is made weak
+    P->>B: 200, ETag: W/"42", Content-Encoding: gzip
+    rect rgba(255, 143, 163, 0.18)
+    B->>P: PUT /doc, If-Match: W/"42"
+    P->>S: PUT /doc, If-Match: W/"42"
+    Note over S: If-Match uses the strong comparison,<br/>and a weak tag never matches strongly
+    S->>P: 412 Precondition Failed
+    P->>B: 412 Precondition Failed
+    end
+    Note over B,S: reading again gets W/"42" again — every save fails
+```
 
 > ⚠️ **A test with curl can pass while every browser fails.** curl asks for a compressed
 > response only when given `--compressed`

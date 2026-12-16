@@ -101,6 +101,23 @@ mechanism from read protection, which does report an error. If you do not read t
 back and compare, a write-protected part will pass an update and run the old firmware, and
 nothing in the protocol will have told you.
 
+```mermaid
+sequenceDiagram
+    participant H as host
+    participant D as DfuSe bootloader
+    H->>D: DFU_DNLOAD, a command (wValue = 0) or a data block
+    Note over D: accepted, not yet performed
+    H->>D: DFU_GETSTATUS
+    Note right of H: skip this and the command is accepted and never performed
+    D-->>H: dfuDNBUSY. The operation executes now
+    H->>D: DFU_GETSTATUS
+    D-->>H: whether it was correctly executed
+    rect rgba(255, 143, 163, 0.18)
+    Note over H,D: write-protected sector: this status is clean and the flash is unchanged
+    end
+    H->>D: read the flash back and compare
+```
+
 ## The memory map lives in a string descriptor
 
 Where does a host learn which addresses exist and what may be done to them? DFU 1.1 leaves
@@ -150,6 +167,21 @@ bits of the letter's ASCII code. `dfu-util` masks with 7 and defines the bits as
 
 So in the example above, the first 16 KB is `a` — readable, and nothing else. That is the
 bootloader.
+
+```
+ @Internal Flash  /0x08000000/16*001Ka,112*001Kg
+
+ 0x08000000  ┌──────────────────────────────┐
+             │ 16 × 1 KB           type a   │  readable only           ← the bootloader
+   + 16 KB   ├──────────────────────────────┤
+             │                              │
+             │                              │
+             │ 112 × 1 KB          type g   │  readable, erasable,     ← the application
+             │                              │  writeable
+             │                              │
+             │                              │
+  + 128 KB   └──────────────────────────────┘
+```
 
 ## "The bootloader region is not writable"
 

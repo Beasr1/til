@@ -26,6 +26,20 @@ in a box, snap the lock shut (`ct`) and send it; only you have the key (`dk`) to
 sender doesn't choose the secret; `Encaps` makes it up, which is what makes the security proof
 work.
 
+```mermaid
+sequenceDiagram
+    participant SND as Sender
+    participant RCV as Receiver
+    Note over RCV: KeyGen() → (ek, dk)
+    RCV->>SND: ek — the open padlock
+    Note over SND: Encaps(ek) → (ss, ct)<br/>ss is made up inside Encaps
+    SND->>RCV: ct — the locked box
+    Note over RCV: Decaps(dk, ct) → ss
+    rect rgba(149, 213, 178, 0.18)
+    Note over SND,RCV: both now hold ss — only the holder of dk could open ct
+    end
+```
+
 Run with Go 1.26.5's `crypto/mlkem`:
 
 ```
@@ -133,6 +147,20 @@ and your logs for that.
 >
 > A ciphertext of the right length that's been tampered with still returns a key. Don't read
 > `err == nil` as "authenticated".
+
+```mermaid
+flowchart TD
+    CT["a ciphertext arrives"] --> LEN{"right length?"}
+    LEN -->|no| ERR["an error: malformed, not tampered<br/><i>Go: invalid ciphertext length</i>"]
+    LEN -->|yes| DEC["<b>Decaps returns a secret, err == nil</b><br/>tampered or not"]
+    DEC -->|"honest ciphertext"| SAME["the sender's secret<br/>messages open"]
+    DEC -->|"tampered, or a wrong key"| DIFF["a pseudorandom, different secret<br/><i>implicit rejection</i>"]
+    DIFF --> FAIL["<b>the first encrypted message<br/>fails to open</b><br/>report the error here"]
+    DIFF -.-> WHY["why no error: an explicit 'invalid' answer,<br/>or a faster code path for one, is an oracle<br/>that leaks the private key a little at a time"]
+
+    style DEC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FAIL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 6.6 Checking an encapsulation key
 

@@ -62,6 +62,27 @@ to hand to each spawned thread or task is the normal pattern, not a smell.
 > which points without owning: parent-to-child links are `Rc`, child-to-parent links are
 > `Weak`.
 
+```mermaid
+flowchart LR
+    subgraph CYC["Rc both ways"]
+        direction TB
+        A1["A"] -->|Rc| B1["B"]
+        B1 -->|Rc| A1
+    end
+    subgraph FIX["Rc down, Weak up"]
+        direction TB
+        P2["parent"] -->|Rc| C2["child"]
+        C2 -.->|"Weak: points,<br/>doesn't own"| P2
+    end
+    CYC -.-> LEAK["<b>leak</b><br/>neither count reaches zero<br/><i>memory safe, never freed</i>"]
+    FIX -.-> OK["<b>no cycle of owners</b><br/>the Weak link isn't counted<br/>as an owner"]
+
+    style CYC fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style FIX fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 5.3 Interior mutability: mutation through a shared reference
 
 Sometimes the borrow rules are too strict for a correct program: a cache that fills in on
@@ -123,6 +144,24 @@ type Stats struct {
     mu    sync.Mutex
     count int // protected by mu (by convention)
 }
+```
+
+```
+  Go: the lock beside the data    Rust: the data inside the lock
+
+  Stats                           thread 1  thread 2  …  thread 1000  main
+  ┌───────────────────────────┐      c         c              c      counter
+  │ mu     sync.Mutex         │      │         │              │         │
+  │ count  int // protected   │      └─────────┴──────┬───────┴─────────┘
+  │            // by mu       │                       ▼  each one an Arc
+  └───────────────────────────┘   ┌────────────────────────────────────────┐
+  reaching count without          │ atomic count of owners                 │
+  locking compiles                │  ┌─ Mutex ──────────────────────────┐  │
+                                  │  │ the u64: reachable only          │  │
+                                  │  │ through lock()                   │  │
+                                  │  └──────────────────────────────────┘  │
+                                  └────────────────────────────────────────┘
+                                  lock() hands back a guard; dropping it unlocks
 ```
 
 | | Go `sync.Mutex` | Rust `Mutex<T>` |
@@ -242,6 +281,18 @@ for v in rx.iter() { println!("got {v}"); }   // prints "got 1", then blocks for
 Run, this printed `got 1` and was still blocked when I killed it 1.5 s later, because
 `tx` is still alive in `main`. Add `drop(tx);` before the loop. It's the Rust form of
 Go's "forgot to close the channel, `range` never ends".
+
+```mermaid
+flowchart TD
+    TX["tx, created in main"] --> CL["t2 = tx.clone()<br/>moved into the thread"]
+    CL --> SENT["the thread sends 1 and ends,<br/>dropping t2"]
+    SENT --> Q{"is every Sender<br/>dropped?"}
+    Q -->|"no: tx is still alive in main"| HANG["<b>rx.iter() blocks for ever</b><br/>after printing got 1"]
+    Q -->|"yes: drop(tx) before the loop"| DONE["the channel closes,<br/>the loop ends"]
+
+    style HANG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style DONE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 For async code you'll use tokio's channels instead; [chapter 7](07-concurrency-patterns.md)
 compares them all.

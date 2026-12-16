@@ -23,6 +23,17 @@ git ls-remote --heads origin feat/env-gate
 # a61be9471af49f155e2a5807dcdb8a646eedeea5   refs/heads/feat/env-gate
 ```
 
+```mermaid
+flowchart LR
+    ANY["anyone"] -->|push| RB[("<b>the actual remote branch</b><br/>on the server — the truth")]
+    RB -->|"snapshot updated by<br/>fetch / pull / push"| TRK["<b>origin/feat/x</b><br/>your local cache of it,<br/>stale once anyone pushes"]
+    YOU["your commits"] --> LB["<b>feat/x</b><br/>your local branch"]
+    LB -.-|"every 'how far ahead am I'<br/>number compares these two"| TRK
+    LSR["git ls-remote"] -.->|"reads it without<br/>touching anything local"| RB
+
+    style TRK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 7.2 The upstream, and what "outgoing" compares
 
 A branch may have an **upstream** (tracking) ref, set by `push -u` or by cloning:
@@ -57,6 +68,20 @@ commits ahead. So:
 The 91 look outgoing because the comparison is against the **branch's** remote snapshot,
 which still sits on the old base — relative to *it*, every master commit since is new.
 They are already on `origin/master`; they are not "mine" in any meaningful sense.
+
+```
+                 ├─────── 91 commits ────────┤
+  master   ──B───m───m───m─── ... ───m───m───m      origin/master
+             │                               │
+             │                               └──*──*──*──*──*──*──*──*    HEAD: 8 of mine, rebased
+             │
+             └──o──o──o──o──o──o                    origin/feat/env-gate: 6 pre-rebase commits
+
+  git rev-list --left-right --count HEAD...origin/feat/env-gate
+
+    left    reachable only from HEAD:                   91 m + 8 *  =  99    "outgoing"
+    right   reachable only from origin/feat/env-gate:          6 o  =   6    "incoming"
+```
 
 ## 7.4 The two questions actually worth asking
 
@@ -126,6 +151,22 @@ git log --oneline @{upstream} --not HEAD      # what's on the remote that I don'
 
 If every line is a message you recognise as your own pre-rebase work, it is case one. If
 someone else's name is in there, it is not.
+
+```mermaid
+flowchart TD
+    C["git rev-list --left-right --count<br/>HEAD...@{upstream}"] --> N{"the two numbers?"}
+    N -->|"N 0"| AH["simply ahead<br/>plain push works"]
+    N -->|"0 N"| BH["simply behind<br/>pull, ideally --rebase"]
+    N -->|"N M, both non-zero"| DV["<b>diverged</b><br/>the numbers don't say why"]
+    DV --> LOOK["<b>look at the commits</b><br/>git log --oneline<br/>@{upstream} --not HEAD"]
+    LOOK --> W{"whose are they?"}
+    W -->|"all my own<br/>pre-rebase work"| FWL["force-with-lease<br/>(file 5)"]
+    W -->|"someone else's<br/>real work"| INT["integrate it —<br/><b>never force</b>"]
+    W -->|"both"| BOTH["integrate theirs first,<br/>then force-with-lease —<br/>check the leased value by hand"]
+
+    style DV fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style LOOK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ---
 

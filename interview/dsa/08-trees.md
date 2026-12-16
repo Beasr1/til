@@ -79,6 +79,17 @@ At each node, two different quantities matter:
   bends here can't bend again at the parent, so you may only return *one* side:
   `val + max(left, right)`.
 
+```mermaid
+flowchart BT
+    L["left child<br/>hands up l"] --> N["<b>node</b><br/>value val"]
+    R["right child<br/>hands up r"] --> N
+    N -->|"return val + max(l, r)<br/>one side only"| P["parent<br/><i>can still extend it</i>"]
+    N -.->|"record"| REC["<b>best so far</b><br/>val + l + r<br/><i>the path that bends here<br/>can't bend again above</i>"]
+
+    style P fill:#264653,stroke:#8ecae6,color:#fff
+    style REC fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 ```go
 func maxPathSum(root *TreeNode) int {
 	best := math.MinInt
@@ -194,6 +205,15 @@ func levelOrder(root *TreeNode) [][]int {
 
 On the tree above: `[[5] [1 4] [3 6]]`. **Complexity:** O(n) time; O(w) space where w is the
 widest level, which can be about n/2 for a complete tree.
+
+```
+                                  queue at the start of the round
+level 0             5             [5]
+                  /   \
+level 1          1     4          [1 4]
+                      / \
+level 2              3   6        [3 6]
+```
 
 DFS or BFS, then? For "minimum depth", BFS can stop at the first leaf it meets, whereas DFS must
 explore everything. For "is there a path with sum k", DFS uses O(h) memory where BFS would hold a

@@ -28,9 +28,11 @@ sequenceDiagram
     P->>N: Binding request (from 192.168.1.23:51000)
     N->>S: same request, source rewritten to 198.51.100.7:62001
     Note over S: copies the source it saw<br/>into XOR-MAPPED-ADDRESS
+    rect rgba(149, 213, 178, 0.18)
     S->>N: Binding response: XOR-MAPPED-ADDRESS = 198.51.100.7:62001
     N->>P: delivered to 192.168.1.23:51000
     Note over P: "my reflexive address is 198.51.100.7:62001"
+    end
 ```
 
 Details worth knowing:
@@ -99,16 +101,20 @@ sequenceDiagram
     Note over A,B: Both learned the other's reflexive address via signalling
     A->>NA: to 192.0.2.44:41641
     Note over NA: creates state: A may hear<br/>from 192.0.2.44:41641
+    rect rgba(255, 143, 163, 0.18)
     NA-xNB: arrives at NAT B
     Note over NB: B hasn't sent to A yet:<br/>dropped
+    end
     B->>NB: to 198.51.100.7:62001
     Note over NB: creates state: B may hear<br/>from 198.51.100.7:62001
+    rect rgba(149, 213, 178, 0.18)
     NB->>NA: arrives at NAT A
     Note over NA: matches A's state: admitted
     NA->>A: delivered
     A->>NA: A's retry
     NA->>NB: matches B's state now: admitted
     NB->>B: delivered. Both directions open
+    end
 ```
 
 The first packet usually dies, and that's fine: its job was to create state in
@@ -151,6 +157,34 @@ worked out: lenient filtering on one side rescues an endpoint-dependent NAT on t
 other. When A *does* receive a packet from an address it wasn't told about, that
 new address is a **peer-reflexive** candidate in ICE's vocabulary ([§3.7](#37-ice-the-general-framework)):
 discovered during the checks rather than gathered beforehand.
+
+```mermaid
+sequenceDiagram
+    participant A as Peer A
+    participant NA as NAT A (EIM)<br/>198.51.100.7:62001
+    participant NB as NAT B (EDM)<br/>192.0.2.44
+    participant B as Peer B
+    Note over A,B: B told A its reflexive address 192.0.2.44:41641, learned from the STUN server
+    A->>NA: to 192.0.2.44:41641
+    Note over NA: state: A has sent to<br/>192.0.2.44:41641
+    B->>NB: to 198.51.100.7:62001
+    Note over NB: a new mapping toward A:<br/>192.0.2.44:50312, which nobody<br/>has been told about
+    NB->>NA: from 192.0.2.44:50312
+    alt NAT A filtering is EIF or ADF
+        rect rgba(149, 213, 178, 0.18)
+        NA->>A: admitted (EIF: anyone may send. ADF: only the IP is checked)
+        Note over A: 192.0.2.44:50312 is a<br/>peer-reflexive candidate
+        A->>NA: reply to the real source port, 50312
+        NA->>NB: forwarded
+        NB->>B: B's NAT admits the reply. Works
+        end
+    else NAT A filtering is APDF
+        rect rgba(255, 143, 163, 0.18)
+        Note over NA: A sent to :41641, not :50312: dropped
+        Note over A,B: A never learns the real port. Fails without guessing
+        end
+    end
+```
 
 The pair table, then:
 

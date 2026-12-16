@@ -163,6 +163,25 @@ parent and child share every physical page, all marked read-only. The first writ
 page faults, the kernel copies just that page for the writer, makes it writable, and
 resumes. A `fork` followed by `exec` copies almost nothing.
 
+```
+ after fork: every page shared, all marked read-only
+
+   parent's page table        physical frames                      child's page table
+   ┌────────┐                 ┌────────────────────┐               ┌────────┐
+   │ page A │ ──────────────► │ frame 1  read-only │ ◄──────────── │ page A │
+   │ page B │ ──────────────► │ frame 2  read-only │ ◄──────────── │ page B │
+   └────────┘                 └────────────────────┘               └────────┘
+
+ the child writes to page B: a fault, and the kernel copies just that page
+
+   ┌────────┐                 ┌────────────────────┐               ┌────────┐
+   │ page A │ ──────────────► │ frame 1  read-only │ ◄──────────── │ page A │
+   │ page B │ ──────────────► │ frame 2            │               │ page B │ ──┐
+   └────────┘                 ├────────────────────┤               └────────┘   │
+                              │ frame 3  writable  │ ◄──────────────────────────┘
+                              └────────────────────┘   the child's own copy
+```
+
 ## 5.6 Page replacement: what to evict
 
 When physical memory is full and a page has to come in, another must go out (written to
@@ -237,6 +256,19 @@ Denning's **working set** model ("The working set model for program behavior", C
 used in a recent window of time. If the sum of every process's working set exceeds
 physical memory, you'll thrash, and the fix is to run fewer things at once (or add
 memory), not to schedule them more cleverly.
+
+```mermaid
+flowchart TD
+    MANY["more active processes than memory can hold<br/><i>the sum of their working sets<br/>exceeds physical memory</i>"] --> FAULT["every process faults constantly"]
+    FAULT --> EVICT["each fault evicts a page<br/>another process is about to need"]
+    EVICT --> IDLE["the CPU sits idle,<br/>waiting for the disk"]
+    IDLE --> ADMIT["an old-style scheduler sees low CPU use<br/>and admits <b>more</b> processes"]
+    ADMIT --> MANY
+    MANY -.-> FIX["<b>the fix:</b> run fewer things at once,<br/>or add memory<br/><i>not cleverer scheduling</i>"]
+
+    style ADMIT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 > **Teacher's aside.** People think of RAM as where a program's memory *is*. It's more
 > accurate to think of RAM as a cache for the virtual address space, with disk behind

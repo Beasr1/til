@@ -48,6 +48,21 @@ per-deploy and per-session distinction from [file 01 §1.2](01-foundations.md#12
 and it shows why the package level of attribution ([file 03 §3.1](03-measuring-and-attributing.md#31-three-levels-of-attribution))
 is where to start.
 
+```mermaid
+flowchart TD
+    TH["the toolkit's default theme registers fallbacks:<br/>a CJK font in two weights, about 19 MB each,<br/>and a colour emoji font, about 10.6 MB"]
+    TH --> PKG["packaging, differently per platform:<br/>one honoured the toolkit's list of fonts to ship,<br/>another copied every resource directory"]
+    PKG --> AND["<b>Android library package:<br/>48 MB raw, 33 MB compressed</b>"]
+    TH --> WEB["web: in the deploy, fetched only<br/>on a glyph miss, and none happened.<br/>Cost visitors nothing"]
+    ST["the SDK's text styles name<br/>only its own seven fonts"] --> NONE["nothing ever drew a glyph<br/>from the fallbacks"]
+    AND --> NONE
+    NONE --> FIX["<b>a font set with no fallbacks</b><br/>delivered Android package 74.5 → 40.2 MB"]
+
+    style AND fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WEB fill:#264653,stroke:#8ecae6,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Three checks would have caught it early:
 
 - **Is it registered, and is it packaged?** These are separate decisions, often made in
@@ -166,6 +181,23 @@ and static assets the usual compression side channels don't apply: those attacks
 attacker-controlled data compressed alongside a secret, and a model file isn't that. The
 encryption chapter explains when they do.
 
+```mermaid
+flowchart LR
+    subgraph WRONG["encrypt, then compress"]
+        direction TB
+        W1["asset"] --> W2["encrypt<br/><i>the result looks random</i>"] --> W3["store and zip compression<br/><b>do nothing</b>"]
+    end
+    subgraph RIGHT["compress, then encrypt"]
+        direction TB
+        R1["asset"] --> R2["<b>compress</b>"] --> R3["encrypt"] --> R4["ship"]
+        R4 --> R5["on load: decrypt,<br/>then decompress"]
+    end
+    WRONG -.-> EX["90,000 bytes of text gzip to 345.<br/>Encrypted first, they gzip to<br/>more than they started"]
+
+    style W3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 6.6 Choosing a codec
 
 Once you're compressing assets yourself, you pick the codec, and decode time matters as
@@ -189,6 +221,27 @@ Different data gives different ratios, but the pattern is typical. zstd at a hig
 decodes about as fast as at a low one: the effort goes into compressing, once, at build
 time. brotli and xz are smaller still and slower to decode, xz by a lot. lz4 is fastest and
 largest.
+
+Lower is smaller; further left decodes faster:
+
+```
+  89 MB of machine code, Apple M5, one thread: compressed size against decode time
+
+   compressed
+      36 MB ┤          ● lz4 -9
+            │
+      32 MB ┤
+            │                        ● gzip -9
+      28 MB ┤                ● zstd -3
+            │
+      24 MB ┤
+            │
+      20 MB ┤                   ● zstd -19
+            │                         brotli -q 11 ●           ● xz -9
+      16 MB ┤
+            └┬───────────┬────────────┬────────────┬──────╱╱───┬────►
+             0          50           100          150         589  ms to decompress
+```
 
 For assets compressed once and decoded on every launch, a high zstd level is the usual
 balance. The phone matters: one measurement of the same 16 MB of model files took about

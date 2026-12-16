@@ -55,10 +55,12 @@ sequenceDiagram
     CA->>L: submit certificate (pre-certificate)
     L-->>CA: SCT (receipt)
     CA-->>H: certificate with SCTs
+    rect rgba(255, 143, 163, 0.18)
     S->>L: watch new entries continuously
     L-->>S: new name: your-name
     S->>Site: GET / , GET /.env , GET /wp-login.php …
     Note over S,Site: seconds to minutes after issuance
+    end
 ```
 
 How fast? Two measurement studies give numbers:
@@ -105,6 +107,19 @@ Two distinctions sharpen this.
 So a new site with request-based analytics looks busy, and the same site with
 script-based analytics looks nearly empty. Neither is lying; they're counting different
 things. Most real humans fall in the intersection.
+
+```mermaid
+flowchart TD
+    REQ["every HTTP request"] --> LOG["<b>counted by request-based</b><br/>server or CDN logs"]
+    REQ --> JS{"does the client run<br/>the page's JavaScript?"}
+    JS -->|"no — scanners using curl"| INV1["invisible to script-based"]
+    JS -->|yes| BLK{"does a blocker<br/>stop the beacon?"}
+    BLK -->|"yes — often, for<br/>ad-blocker users"| INV2["invisible to script-based"]
+    BLK -->|no| BOTH["<b>counted by both</b><br/>most real humans, plus<br/>headless browsers that run JS"]
+
+    style LOG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style BOTH fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 **"Data centre" isn't "visitor country".** CDN dashboards often show both, and they mean
 different things. Cloudflare's network analytics, for instance, shows "the top source

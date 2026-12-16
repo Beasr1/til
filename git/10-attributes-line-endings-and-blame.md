@@ -81,6 +81,19 @@ That's how you get two bugs that look unrelated:
   reports files as unformatted on that machine only. Nothing in the repository is wrong. The
   tool is reading a working tree that one clone's config converted.
 
+```mermaid
+flowchart TD
+    F["a path, on its way in<br/>or out of the repository"] --> A{"does .gitattributes give<br/>it a <b>text</b> attribute?"}
+    A -->|yes| ATTR["<b>the project's rule, committed</b><br/>normalised to LF in the index;<br/>eol=lf or eol=crlf pins the<br/>working-tree ending everywhere"]
+    A -->|"unspecified — e.g. no<br/>.gitattributes at all"| CFG["<b>this clone's core.autocrlf</b><br/>decides, from config<br/>nobody else can see"]
+    CFG --> B1["nothing set + an editor that writes CRLF:<br/>CRLF goes into the repository —<br/><b>the whole-file rewrite</b>"]
+    CFG --> B2["core.autocrlf=true on Windows:<br/>CRLF on disk over an LF index —<br/>a check comparing bytes on disk<br/><b>fails on that machine only</b>"]
+
+    style ATTR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style B1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style B2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > **Teacher's aside.** `core.autocrlf` is a personal preference: "here's how I like my
 > working tree." `.gitattributes` is the project's rule: "here's what these files are."
 > People reach for the config because it's what the internet tells them to set, and then
@@ -191,6 +204,19 @@ to modify a line, it will still appear in blame"
 > inside a feature merge request gets folded into the feature, which undoes the whole point.
 > Give the sweep its own merge request.
 
+```mermaid
+flowchart TD
+    FIX["a one-line fix, and the editor<br/>reformats the file on save"] -->|"one commit"| MIX["<b>mixed commit</b><br/>every reformatted line blames<br/>you, today, 'fix rounding'"]
+    SW["a formatter-only sweep<br/>in <b>its own</b> merge request"] --> LAND["lands on the main branch<br/><i>a rebase or squash-merge<br/>gives it a new SHA</i>"]
+    LAND --> IGN["follow-up commit: add the <b>landed</b><br/>SHA to .git-blame-ignore-revs"]
+    IGN --> BL["<b>blame skips it</b><br/>lines go to the previous commit<br/>that changed them or nearby lines"]
+    SQ["a formatting commit inside a<br/>feature MR, on a host that squash-merges"] --> FOLD["<b>folded into the feature</b><br/>undoes the whole point"]
+
+    style MIX fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FOLD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 10.7 A rename is a guess
 
 Git doesn't record renames. A commit is a snapshot ([file 1](01-what-a-commit-is.md) §1.1),
@@ -224,6 +250,17 @@ git diff --name-status -M HEAD~1 HEAD
 Status `R` is "always followed by a score (denoting the percentage of similarity between the
 source and target of the move or copy)". Anything other than `R100` means the move commit
 also changed content.
+
+```mermaid
+flowchart TD
+    MV["you move a file and rewrite most of it<br/>in one commit; a teammate edits it<br/>at the old path"] --> Q{"is the deleted + added pair<br/>similar enough to be a rename?<br/><i>default threshold 50%</i>"}
+    Q -->|yes| REN["paired as a rename: their edits<br/>merged into the new location,<br/>conflicting wherever they overlap yours"]
+    Q -->|no| MD["a deleted file and an unrelated new one:<br/><b>modify/delete</b> — their work has<br/>nowhere to go automatically"]
+    MV -.->|"split it instead"| SPLIT["<b>the rename in a commit of its own</b><br/>no content changes → 100% similar,<br/>R100 — every tool follows it;<br/>the edits go in the commits after"]
+
+    style MD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SPLIT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 If a merge has already gone wrong, you can lower the threshold for that one merge with
 `git merge -X find-renames=<n>`. That can rescue it, at the risk of pairing files that only

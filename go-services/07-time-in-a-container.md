@@ -40,6 +40,24 @@ build stage of a multi-stage build. This is the same shape of failure as a conta
 no CA certificates, which trusts no TLS certificate: the program relies on a file the
 operating system was supposed to provide, and the image left it out.
 
+```mermaid
+flowchart TD
+    LL["time.LoadLocation(#quot;Asia/Dubai#quot;)"] --> Z{"the directory or zip<br/>named by ZONEINFO?"}
+    Z -->|"not there"| SYS{"the system standard location?<br/><i>/usr/share/zoneinfo</i>"}
+    SYS -->|"not there"| GR{"$GOROOT/lib/time/zoneinfo.zip?"}
+    GR -->|"not there"| TZ{"the time/tzdata package,<br/>if it was imported?"}
+    TZ -->|"not imported"| ERR["<b>err = unknown time zone Asia/Dubai</b>"]
+    Z -->|found| OK(["zone loaded"])
+    SYS -->|found| OK
+    GR -->|found| OK
+    TZ -->|imported| OK
+    SYS -.-> L1["a laptop: the operating system installed it<br/>alpine: not without apk add tzdata<br/>scratch: nothing at all"]
+    GR -.-> L2["no $GOROOT in either image:<br/>the toolchain stayed in the build stage"]
+
+    style ERR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The danger is the fallback. Code like this:
 
 ```go
@@ -56,6 +74,15 @@ UTC+4, from 20:00 to 24:00 UTC the local date is already tomorrow:
 ```
 21:30 UTC as a date in UTC:      2026-01-01
 21:30 UTC as a date in UTC+4:    2026-01-02
+```
+
+```
+UTC clock       00:00                                   20:00  24:00
+                ├───────────────────────────────────────┼───────┤
+date in UTC     │              2026-01-01                       │
+date in UTC+4   │              2026-01-01               │ 01-02 │
+                                                        └───────┘  already 2026-01-02: a UTC fallback is a day early
+                                                           ▲ 21:30 UTC
 ```
 
 Tests that run during working hours never see it.
@@ -148,6 +175,16 @@ parseCronField("5", 0, 59) size: 55
 `0` became "every minute from 0 to 59", so "on the hour" ran every minute, and "02:30 daily"
 started at lunchtime. Nothing errors. The job simply runs far more often than anyone
 intended, which looks like load, not like a parsing bug.
+
+```mermaid
+flowchart LR
+    F["the minute field <b>0</b><br/>in #quot;0 * * * *#quot;"] --> RIGHT["<b>a single value</b><br/>minute 0 only<br/>on the hour"]
+    F --> BUG["<b>the step loop, step defaulting to 1</b><br/>for i := v#59; i &lt;= max#59; i += step<br/>every minute from 0 to 59"]
+    BUG -.-> RUN["no error, just far more runs"]
+
+    style RIGHT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BUG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Two more things to settle before trusting a schedule:
 

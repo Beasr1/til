@@ -37,6 +37,19 @@ Two consequences:
    `copy.profile` *is* `defaults.profile`, so recursing into it mutates the shared constant. I
    reproduced this in Node 26: after one merge, `DEFAULTS.profile.photo` was `true`.
 
+```
+ const copy = { ...DEFAULTS }
+
+   DEFAULTS ──▶ { profile: ●─┐ }
+                             ├──▶ { …, photo }     one nested object, two owners
+   copy     ──▶ { profile: ●─┘ }
+                ▲
+                └─ a new outer object: the only thing the spread copied
+
+ deepMerge(copy, saved) recurses into copy.profile
+   ──▶ writes photo: true into the object DEFAULTS.profile points at too
+```
+
 The same thing happens in Go, where copying a struct copies its map headers, not the maps:
 
 ```go
@@ -106,6 +119,17 @@ or write the merge so it builds new objects at every level instead of assigning 
 `Object.prototype`, and recurses into it. In Node 26, after one such merge into `{}`,
 `({}).isAdmin` was `true` for every object in the program. The same works through
 `{"constructor": {"prototype": {...}}}`, which I also reproduced.
+
+```mermaid
+flowchart TD
+    J["JSON.parse of<br/>{#quot;__proto__#quot;: {#quot;isAdmin#quot;: true}}"] --> OWN["an <b>own</b> property named __proto__<br/><i>harmless so far</i>"]
+    OWN --> M["a naive recursive merge into {}<br/>reads target['__proto__']"]
+    M --> OP["that reads <b>Object.prototype</b>,<br/>and the merge recurses into it"]
+    OP --> ALL["<b>({}).isAdmin is true</b><br/>for every object in the program"]
+    J -.-> C["the same works through<br/>{#quot;constructor#quot;: {#quot;prototype#quot;: …}}"]
+
+    style ALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 OWASP calls this "a critical vulnerability that can allow attackers to manipulate an application's
 JavaScript objects"
@@ -181,6 +205,17 @@ function bucketDays(r: ChartRange): number {
 
 Two parts make it work: the selector and the `switch` share one type, and the `default` proves
 exhaustiveness instead of swallowing the rest.
+
+```mermaid
+flowchart TD
+    DEL["someone deletes case '90d'"] --> Q{"what does the switch's<br/>default do?"}
+    Q -->|"logs an error,<br/>returns nothing"| BAD["<b>it builds</b><br/>the selector still offers '90d'<br/>→ an empty chart"]
+    Q -->|"assigns r to never"| GOOD["<b>a compile error</b><br/>no type is assignable to never"]
+    GOOD -.-> REQ["it holds because the selector<br/>and the switch share one type:<br/>ChartRange, from RANGES"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 7.6 `String(obj)` and `replace` both reinterpret your data
 

@@ -160,6 +160,19 @@ distinction you need a trustworthy timestamp from outside the signature — whic
 signatures don't provide. [File 05 §5.4](05-git-commit-signing.md) shows the same problem in git, where it's worse,
 because there the timestamp comes from the signer.
 
+```mermaid
+flowchart TD
+    K["leaked key kept in allowed_signers<br/>with valid-before=&lt;leak date&gt;"] --> Q{"checked against<br/>what time?"}
+    Q -->|"the verifier's clock, today"| T1["<b>every</b> signature from the key fails<br/>legitimate ones included"]
+    Q -->|"-O verify-time= a past date"| T2["<b>every</b> signature from the key passes<br/>forged ones included"]
+    T1 -.-> ROOT["the signature carries no time,<br/>so it can't show which side<br/>of the leak it was made on"]
+    T2 -.-> ROOT
+
+    style T1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ROOT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** People think of a key leak as a moment: "it leaked on Tuesday".
 > From the verifier's side it isn't a moment, it's a **loss of the ability to date
 > anything** that key ever signed. Before the leak, "Alice's key signed this" implied
@@ -221,6 +234,13 @@ restores every byte — trailing newline included. The cost is readability: the 
 see the message in the snippet. A common compromise is to show the message as plain text
 for humans and provide the base64 for the actual verification.
 
+| Way to recreate the bytes | What it mangles |
+|---|---|
+| Single quotes, `echo '…'` | An apostrophe ends the string early: the shell sees an unterminated quote |
+| Double quotes, `echo "…"` | `$`, backticks and `\` are interpreted: a message containing `$HOME` becomes your home directory |
+| A heredoc | Its own rules about trailing newlines and expansion |
+| Base64, decoded with `base64 -d` | Nothing: the alphabet has no quote, dollar, backtick or backslash, and decoding restores every byte, trailing newline included. The cost is that the reader can't see the message |
+
 (`-d` is documented by GNU coreutils as `-d`/`--decode`, and worked with the macOS
 `base64` used for these examples. Other platforms' `base64` tools vary; check the ones your
 readers use.)
@@ -257,6 +277,26 @@ Asymmetric keys are the structural fix. A public key can be shipped in every con
 client and every repository without harm, so "keeping two copies in sync" stops being a
 security problem: a wrong copy fails verification, it doesn't let anyone forge. The private
 key lives in one place.
+
+```mermaid
+flowchart LR
+    subgraph HS["HS256 — one shared secret"]
+        direction TB
+        H1["the minter holds the secret"]
+        H2["every verifier holds<br/>the <b>same</b> secret"]
+        H2 -.-> HD["drifts: two copies, owned by<br/>two teams, nothing outside your<br/>tests checks they're equal"]
+        H2 -.-> HL["<b>leaks when a verifier is a client</b><br/>extract it from one copy,<br/>mint valid tokens for the whole fleet"]
+    end
+    subgraph AS["ES256 or EdDSA — a key pair"]
+        direction TB
+        A1["only the minter holds<br/>the private key"]
+        A2["verifiers get the public key<br/><i>it needn't be secret</i>"]
+        A2 -.-> AW["<b>a wrong copy fails verification</b><br/>it doesn't let anyone forge"]
+    end
+
+    style HL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style AW fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The pairing check is file 04 §4.5's rule moved to startup: sign a probe with the key you
 hold, verify it against the public key **from where your verifiers get it** — not one

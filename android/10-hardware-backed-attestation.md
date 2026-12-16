@@ -33,6 +33,28 @@ the operation happens inside
 dedicated, physically separate tamper-resistant chip (a secure element), rather than sharing
 the main SoC. Same contract, higher isolation.
 
+```mermaid
+flowchart LR
+    subgraph SOC["the main SoC"]
+        direction TB
+        subgraph NW["normal world"]
+            APP["your app"]
+            ROOT["Android, including root<br/>if the device is rooted"]
+        end
+        subgraph TEE["TEE — isolation enforced by the processor"]
+            KM["<b>KeyMint</b><br/>hardware-backed key:<br/>generated here, never leaves"]
+        end
+    end
+    subgraph SE["StrongBox — a separate tamper-resistant chip"]
+        KM2["a second KeyMint instance<br/>same contract, higher isolation"]
+    end
+    APP -->|"ask it to use the key:<br/>the operation happens inside"| KM
+    ROOT -.->|"can't reach"| KM
+
+    style KM fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TEE fill:transparent,stroke:#95d5b2,stroke-width:2px
+```
+
 > **Teacher's aside.** This is the first secret in the whole course that root cannot get. Root
 > is UID 0 in the *normal world* (file 06); the TEE is not in the normal world. That one fact
 > is why everything below works and nothing in file 09 did. A root check asked the compromised
@@ -158,6 +180,19 @@ It holds because it has exactly the two properties file 09 lacked: the signing k
 **hardware root can't reach**, and the verdict is checked by a **server the attacker doesn't
 control**. Remove either and it collapses straight back into file 09 — verify the token on the
 client and an attacker hooks the verifier; rely on a software-only signal and root spoofs it.
+
+```mermaid
+flowchart TD
+    P1["<b>the signing key is in hardware</b><br/>root can't reach"] --> HOLD["<b>holds</b>"]
+    P2["<b>the verdict is checked by a server</b><br/>the attacker doesn't control"] --> HOLD
+    P1 -.->|"remove: rely on a<br/>software-only signal"| F1["root spoofs it"]
+    P2 -.->|"remove: verify the<br/>token on the client"| F2["the attacker hooks the verifier"]
+    F1 --> F9["back to a file-09 defence"]
+    F2 --> F9
+
+    style HOLD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style F9 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 But "holds" is not "infallible", and the drive's rule is to say so plainly:
 

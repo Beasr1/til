@@ -49,6 +49,23 @@ the existing handshake message and route, and add a new block to it. An old serv
 block and answers as it always did; a new server sees it and answers in mode 1. One round trip,
 no "try new, fall back to old" second attempt.
 
+```mermaid
+sequenceDiagram
+    participant C as New client
+    participant S as Server
+    C->>S: the existing handshake message and route, plus a new block
+    alt old server
+        rect rgba(149, 213, 178, 0.18)
+        Note over S: ignores the block it doesn't know<br/>(the assumption to check)
+        S->>C: answers as it always did — old mode
+        end
+    else new server
+        Note over S: sees the block
+        S->>C: answers in mode 1
+    end
+    Note over C,S: one round trip either way — no second attempt
+```
+
 That rests on an assumption: **old servers ignore fields they don't know.** Many protocols intend
 that and don't deliver it. TLS learned this the hard way: servers that should have ignored
 unknown values crashed on them instead, until TLS started sending random reserved values
@@ -92,6 +109,18 @@ server refuses it. That closes the downgrade for every new client without breaki
 > with it and the rule could never fire. The worked design puts the version as its own field
 > in the sealed part of *every* handshake from new clients, with or without the new block, and
 > hashes it into the transcript.
+
+```mermaid
+flowchart TD
+    AT["an attacker holding the token<br/>strips the new block and re-seals"] --> Q{"where does the<br/>client's version live?"}
+    Q -->|"a plain header"| HD["the attacker edits it too<br/><b>the downgrade works</b>"]
+    Q -->|"inside the new block"| BL["stripped along with the block:<br/>the rule can never fire<br/><b>the downgrade works</b>"]
+    Q -->|"its own field in the sealed part<br/>of every handshake, hashed<br/>into the transcript"| OK["survives the strip: the server sees<br/>a version that can speak the new mode<br/><b>and, from Phase 2, refuses the old-mode request</b>"]
+
+    style HD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 TLS 1.3 has a version of the same idea: a server that negotiates an older TLS version writes a
 fixed marker into its random value (`44 4F 57 4E 47 52 44 01`, "DOWNGRD" and a version byte), and

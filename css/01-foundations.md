@@ -168,6 +168,17 @@ Two flex facts you need for later chapters:
   while testing file 05: a box animated to `max-height: 200px` measured 100px because its
   flex parent shrank it. `flex-shrink: 0` fixed it.
 
+```mermaid
+flowchart TD
+    FI["a flex item"] --> SC{"is it a scroll container?<br/><i>any overflow other than<br/>visible or clip</i>"}
+    SC -->|no| AUTO["minimum size <b>auto</b><br/>won't shrink below its content"]
+    SC -->|"yes: e.g. overflow: hidden"| ZERO["minimum size <b>0</b><br/>the flex parent can squash it"]
+    ZERO -.-> FIX["flex-shrink: 0 stops it<br/><i>the box animated to 200px<br/>measured 100px without it</i>"]
+
+    style ZERO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > ⚠️ `position: absolute` is the reflex for "put this on top of that", and it's usually the
 > wrong one for UI that changes size. An absolutely positioned box no longer contributes to
 > its parent's size, so the parent can collapse under it. File 03 shows the grid
@@ -208,6 +219,18 @@ about the bug you get when the browser computes a style earlier than you expecte
 Some properties can't be interpolated at all — there's no value halfway between `block` and
 `none`. Those are **discrete** properties. By default a transition simply doesn't run for
 them and they flip instantly; file 04 §4.3 is how to change that.
+
+```mermaid
+flowchart TD
+    CH["an element with a transition:<br/>a computed value changes<br/><i>a class added, :checked, :hover</i>"] --> BC{"is there a before-change style?<br/><i>its style at the previous<br/>style computation</i>"}
+    BC -->|"no: styled for the first time,<br/>or display: none until now"| NONE["<b>nothing animates</b><br/><i>file 04: @starting-style</i>"]
+    BC -->|yes| DI{"can the property<br/>be interpolated?"}
+    DI -->|"no: discrete,<br/>e.g. block vs none"| FLIP["flips instantly<br/><i>file 04 §4.3</i>"]
+    DI -->|yes| ANIM["<b>it transitions</b><br/>from the old value to the new"]
+
+    style NONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ANIM fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 1.6 `prefers-reduced-motion`
 

@@ -60,6 +60,21 @@ func isValid(s string) bool {
 Two failure modes, both handled: a closer with nothing to match (empty stack), and openers left
 over at the end (`"(("`, caught by the final `len(stack) == 0`).
 
+`"([]{})"`, with the stack after each character (top at the top):
+
+```
+char:     (        [        ]        {        }        )
+
+                 ┌───┐             ┌───┐
+                 │ [ │             │ { │
+        ┌───┐    ├───┤    ┌───┐    ├───┤    ┌───┐
+        │ ( │    │ ( │    │ ( │    │ ( │    │ ( │    (empty)
+        └───┘    └───┘    └───┘    └───┘    └───┘
+        push (   push [   pop [    push {   pop {    pop (
+
+each closer finds its opener on top; empty at the end → balanced
+```
+
 The same shape evaluates **Reverse Polish notation** (push numbers; on an operator, pop two,
 push the result) and simplifies Unix paths (push directory names; `..` pops).
 
@@ -191,6 +206,22 @@ i   t    pops (answer set)                  stack after push
 end: 6 and 7 never popped → ans = [1, 1, 4, 2, 1, 1, 0, 0]
 ```
 
+Row `i = 5` up close: two waiting days get their answer, and the first one that doesn't stops
+the loop.
+
+```
+i = 5, t = 72 arrives
+
+stack before          the while loop, top first               stack after push
+┌───────┐
+│ 4(69) │ ← top       69 < 72: pop, ans[4] = 5 − 4 = 1
+├───────┤                                                     ┌───────┐
+│ 3(71) │             71 < 72: pop, ans[3] = 5 − 3 = 2        │ 5(72) │ ← top
+├───────┤                                                     ├───────┤
+│ 2(75) │             75 ≥ 72: stop. day 2 keeps waiting      │ 2(75) │
+└───────┘                                                     └───────┘
+```
+
 **Complexity:** every index is pushed once and popped at most once, so the inner loop runs at
 most n times *in total*: O(n) time, O(n) space for the stack.
 
@@ -267,6 +298,26 @@ i   x    expire front?   evict from back        deque after         window max
 5    3   —               —                      4(5) 5(3)           5
 6    6   —               5(3), 4(5)             6(6)                6
 7    7   —               6(6)                   7(7)                7
+```
+
+Row `i = 4` is the one where both kinds of removal happen:
+
+```
+i = 4, x = 5; the window is now indices 2..4
+
+          front               back
+          ┌──────┬───────┬───────┐
+before    │ 1(3) │ 2(−1) │ 3(−3) │
+          └──────┴───────┴───────┘
+             ▲       ▲       ▲
+             │       └───┬───┘
+             │           │
+ expires from the front  evicted from the back
+ index 1 ≤ 4 − 3         −3 ≤ 5 first, then −1 ≤ 5
+
+          ┌──────┐
+after     │ 4(5) │   front = window max = 5
+          └──────┘
 ```
 
 **Complexity:** each index enters once and leaves once (from one end or the other): O(n) time,

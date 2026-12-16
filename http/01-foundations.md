@@ -89,6 +89,25 @@ twice. That one distinction comes up three times later in this course. It's why
 some requests and not others. And it's why only certain requests may go in QUIC's 0-RTT
 data (file 04).
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: request
+    Note over S: acts on it — or doesn't
+    rect rgba(255, 143, 163, 0.18)
+    S--xC: response, lost when the connection dies
+    Note over C: did the server act? The client can't tell
+    end
+    alt idempotent: PUT, DELETE, GET
+        C->>S: send it again
+        Note over S: same effect as sending it once — harmless
+    else POST
+        C->>S: send it again?
+        Note over S: the retry might charge the card twice
+    end
+```
+
 > ⚠️ "Safe" and "idempotent" describe what the method *promises*, not what your handler
 > *does*. A `GET /logout` that deletes a session breaks the promise, and anything that
 > assumed `GET` was safe — a link prefetcher, a crawler, a retrying proxy — will log your
@@ -113,6 +132,21 @@ The way to tell them apart is who answered. A refusal from your own server is in
 access log, and a `405` comes with `Allow`. A refusal from a WAF or a proxy usually isn't in
 your logs at all, often arrives as an HTML page your application never produces, and can
 carry a status, such as `403`, that looks like your own authorisation failing.
+
+```mermaid
+flowchart LR
+    REQ["PATCH /orders/42"] --> BR["<b>browser</b><br/><i>cross-origin: a preflight,<br/>whose answer must list the method</i>"]
+    BR --> WAF["<b>WAF</b><br/><i>Core Rule Set default:<br/>GET HEAD POST OPTIONS</i>"]
+    WAF --> RP["<b>reverse proxy</b><br/><i>limit_except, per location</i>"]
+    RP --> GW["<b>API gateway</b><br/><i>routes declared per method</i>"]
+    GW --> APP["<b>your router</b>"]
+    WAF -.->|refuses| F1["often an HTML page your app never produces,<br/>maybe a 403 — <b>not in your access log</b><br/><i>looks like your own authorisation failing</i>"]
+    RP -.->|refuses| F1
+    APP -.->|refuses| F2["<b>405 with an Allow header</b><br/>in your access log:<br/>it reached your server"]
+
+    style F1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The usual way out is to collapse every write onto `POST`: `POST /orders/42/update`,
 `POST /orders/42/cancel`. It works, because `POST` gets through everything that lets a form
@@ -225,6 +259,18 @@ it calls it "in many ways an aberrant monstrosity", in use "due to the prevalenc
 forms". Its own `URLSearchParams` "will encode U+0020 SPACE as U+002B (+)", and so does Go's
 `url.Values.Encode`. Both also encode a literal `+` as `%2B`, which is what makes the round
 trip safe.
+
+```mermaid
+flowchart LR
+    V["since =<br/>2026-11-19T09:00:00+04:00"] --> T["written into the URL<br/>by string formatting<br/><i>a bare + is legal to RFC 3986</i>"]
+    T --> D["read by a form decoder<br/><i>+ means a space</i>"]
+    D --> BAD["2026-11-19T09:00:00 04:00<br/><b>rejected by time.RFC3339 and Date</b>"]
+    V --> E["handed to an encoding API<br/><i>url.Values, URLSearchParams</i>"]
+    E -->|"+ written as %2B"| GOOD["decoded back to +<br/><b>the round trip is safe</b>"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The rule that avoids all of it: never build a URL with string formatting. Hand the values to
 an encoding API, and let it encode each one for the part it goes into.
@@ -506,6 +552,18 @@ This is why `502 Bad Gateway` and `504 Gateway Timeout` exist: they're how an in
 says "I'm fine, the server behind me isn't". It's also why protocol changes are hard. Every
 box on the path has to understand, or at least not break, whatever you send. File 03's failed
 `Upgrade` and file 04's "ossification" are both this.
+
+```mermaid
+flowchart LR
+    BR["browser"] --> FP["forward proxy<br/><i>the client side:<br/>a company network, say</i>"]
+    FP --> RP["CDN or reverse proxy<br/><i>the server side;<br/>often terminates TLS</i>"]
+    RP --> OS["<b>origin server</b><br/><i>originates the<br/>authoritative response</i>"]
+    RP -.-> TLS["the browser's TLS session, and its<br/>ALPN choice, end here — not at your server"]
+    RP -.-> GW["<b>502 / 504</b> from the intermediary:<br/>'I'm fine, the server behind me isn't'"]
+
+    style OS fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GW fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > ⚠️ **"Origin" means two different things in this course.** An **origin server** (above) is
 > the program behind the proxies that actually produces the response. A web **origin** is a

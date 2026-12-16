@@ -28,6 +28,31 @@ transport), RFC 9001 (how TLS secures it) and RFC 9002 (loss detection and
 congestion control). HTTP/3 (RFC 9114) is one protocol that runs on it, not the
 only one.
 
+```mermaid
+flowchart LR
+    subgraph LIM["what TCP can't fix"]
+        direction TB
+        HOL["<b>head-of-line blocking</b><br/>one lost packet stalls every stream"]
+        HS["<b>handshake round trips</b><br/>TCP's, then TLS's"]
+        OSS["<b>ossification</b><br/>middleboxes and slow kernels"]
+        TUP["<b>connection = 4-tuple</b><br/>change network, lose the connection"]
+    end
+    subgraph ANS["what QUIC does instead"]
+        direction TB
+        S1["streams inside the transport:<br/>a loss stalls only the streams<br/>with data in that packet<br/><i>§Streams</i>"]
+        S2["one combined handshake:<br/>one round trip<br/><i>§TLS 1.3, built into the handshake</i>"]
+        S3["UDP as a thin envelope, a library in the app,<br/>and as much of each packet encrypted as practical<br/><i>§Why UDP</i>"]
+        S4["an ID in each packet names the connection,<br/>so it survives an address change<br/><i>§Connection IDs and migration</i>"]
+    end
+    HOL --> S1
+    HS --> S2
+    OSS --> S3
+    TUP --> S4
+
+    style LIM fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style ANS fill:transparent,stroke:#95d5b2,stroke-width:2px
+```
+
 This chapter assumes TCP basics: the three-way handshake, sequence numbers and
 ACKs, and the difference between flow control and congestion control. If those
 are shaky, the [cs-fundamentals networks chapter](../interview/cs-fundamentals/09-networks-layers-and-tcp.md)
@@ -389,6 +414,17 @@ rebinding."
 > connection ID, which is why RFC 9000 §5.1 discusses load balancers agreeing on
 > a connection ID encoding with the servers.
 
+```mermaid
+flowchart TD
+    M["client migrates:<br/>new address, new connection ID"] --> LB{"what does the load<br/>balancer route on?"}
+    LB -->|"the 4-tuple"| BAD["packets reach a <b>different server</b>,<br/>which has never heard of the connection"]
+    LB -->|"the connection ID"| GOOD["packets reach the server<br/>that holds the connection's state"]
+    GOOD -.-> N["needs the load balancer and the servers<br/>to agree a connection ID encoding"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 UDP brings one more operational wrinkle here. NATs forget idle UDP flows much
 sooner than TCP ones. RFC 9308 §3.2 cites a 2010 study suggesting a NAT binding
 can expire "after just thirty seconds of inactivity". A long-idle QUIC
@@ -444,6 +480,28 @@ For HTTP, the rules are in RFC 8470, "Using Early Data in HTTP":
 | Server | The refusal is `425 Too Early`: "the server is unwilling to risk processing a request that might be replayed" | RFC 8470 §5.2 |
 | Client | On a `425`, retry, but "any retries MUST NOT be sent in early data" | RFC 8470 §5.2 |
 
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant A as Attacker on the path
+    participant S as Server
+    Note over C,S: first connection
+    S->>C: TLS session ticket
+    Note over C,S: later — zero round trips before the request leaves
+    C->>S: ClientHello + ticket + early data (a request)
+    A->>A: records the flight
+    rect rgba(255, 143, 163, 0.18)
+    A->>S: the same flight, sent again
+    Note over S: decrypts perfectly. Its keys came from the<br/>old session, with nothing fresh from the server
+    Note over A,S: works against this server, or another<br/>sharing the ticket keys
+    end
+    Note over C,S: RFC 8470 — only safe methods go in early data
+    S->>C: 425 Too Early, for a request it won't risk
+    rect rgba(149, 213, 178, 0.18)
+    C->>S: the same request, retried after the handshake — never in early data
+    end
+```
+
 This is the retry question from [file 02](02-versions-and-framing.md) in a new
 place. There, the question was whether a request *might already have been
 processed* before a failure. Here, it's whether a request *might be processed
@@ -489,6 +547,28 @@ The network doesn't care how many streams you have; they all share the same
 path. So congestion control applies to the connection as a whole. RFC 9114 §1.2
 summarises the split: QUIC provides "reliability at the stream level and
 congestion control across the entire connection".
+
+```mermaid
+flowchart TD
+    subgraph CL["connection level"]
+        direction LR
+        CC["<b>congestion control</b><br/><i>protects the network:<br/>every stream shares one path</i>"]
+        CFC["<b>connection flow control</b><br/>MAX_DATA<br/><i>protects the receiver's buffer</i>"]
+    end
+    subgraph SL["stream level"]
+        direction LR
+        S0["stream 0<br/>MAX_STREAM_DATA"]
+        S4["stream 4<br/>MAX_STREAM_DATA"]
+        S8["stream 8<br/>MAX_STREAM_DATA"]
+    end
+    CFC --> S0
+    CFC --> S4
+    CFC --> S8
+    SL -.-> NS["stream flow control: no single stream<br/>eats the whole receive buffer<br/><b>congestion control: never per stream</b>"]
+
+    style CC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 This is also a correction of an old HTTP habit. RFC 9114 §1.1 notes that
 HTTP/1.1's workaround of opening several TCP connections "has a negative impact

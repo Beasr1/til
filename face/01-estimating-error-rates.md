@@ -167,6 +167,18 @@ better-supported than it is and the interval shrinks by `√10`.
 The practical fixes, in order of preference: sample one frame per recording; or aggregate to
 one score per recording; or bootstrap by **resampling recordings**, not frames (§1.7).
 
+```mermaid
+flowchart TD
+    REC["maybe 20 recordings"] --> FR["3,000 video frames, all scored"]
+    FR --> Q{"what is <i>n</i>?"}
+    Q -->|"count what was <b>scored</b>"| BAD["<b>n = 3,000</b><br/>every interval far too tight<br/><i>frame-wise counting inflates n by<br/>the frames-per-capture ratio</i>"]
+    Q -->|"count what was <b>sampled</b>"| GOOD["<b>n = 20</b><br/>the interval you should quote"]
+    GOOD -.-> FIX["fixes, in order of preference:<br/>one frame per recording ·<br/>one score per recording ·<br/>bootstrap over recordings, not frames"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 1.6 Comparing two rates
 
 Two systems, same test set: A rejects 4.2%, B rejects 4.9%. Is A better?
@@ -190,6 +202,20 @@ data is paired — a paired comparison can still separate them.
 > ⚠️ The most common version of this error: sweeping a threshold until each system hits its
 > best-looking number, then comparing those. That compares two different operating points and
 > tells you nothing. Fix one error rate, compare the other.
+
+```mermaid
+flowchart TD
+    S["A rejects 4.2%, B rejects 4.9%<br/>is A better?"] --> OP{"measured at a <b>matched operating point</b>?<br/><i>the other error held equal</i>"}
+    OP -->|no| NOP["<b>tells you nothing</b><br/>any system posts a lower false-reject<br/>rate by accepting more"]
+    NOP -.-> FIXOP["fix one error rate,<br/>compare the other"]
+    OP -->|yes| OV["compare the intervals<br/><i>n = 500 each: both roughly ±1.8pp,<br/>overlapping heavily</i>"]
+    OV --> PR{"<b>paired</b>?<br/>run on the same samples"}
+    PR -->|no| ND["the measurement<br/>cannot distinguish them"]
+    PR -->|yes| PT["<b>paired test</b><br/>cancels per-sample difficulty —<br/>can still separate them, so overlap<br/>does not prove equivalence"]
+
+    style NOP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style PT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 1.7 Bootstrapping, for when the formula doesn't apply
 

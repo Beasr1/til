@@ -110,6 +110,21 @@ this committer email signed this commit, as checked when GitHub first saw it.* I
 mean the author field is true (only the committer is bound), that the code is reviewed, or
 that the key wasn't stolen.
 
+```mermaid
+flowchart TD
+    DEV["<b>the committer signs</b><br/>user.signingKey, gpg.format=ssh<br/><i>ssh-keygen -Y, namespace git</i>"] --> OBJ["commit object<br/>gpgsig header: an SSHSIG blob"]
+    OBJ --> LOC["<b>you, locally</b><br/>git verify-commit"]
+    OBJ --> GH["<b>GitHub</b>"]
+    LOC --> LT["against gpg.ssh.allowedSignersFile<br/><i>the keys you trust</i>"]
+    GH --> GT["against keys uploaded as <b>signing keys</b>,<br/>tied to an account through<br/>the <b>committer email</b>"]
+    GT --> BADGE["Verified — recorded when GitHub<br/>first saw it, kept even if<br/>the key is later removed"]
+    BADGE -.-> NOT["not established: that the author<br/>field is true, the code is reviewed,<br/>or the key wasn't stolen"]
+
+    style LT fill:#264653,stroke:#8ecae6,color:#fff
+    style GT fill:#4a2545,stroke:#e0aaff,color:#fff
+    style NOT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 5.4 Git and time: where the signer picks the clock
 
 [File 03 §3.8](03-ssh-signatures.md) showed that SSH signatures carry no timestamp, so `valid-after` and
@@ -142,6 +157,18 @@ The same key, today, signing a commit whose dates are set into 2025:
 $ GIT_COMMITTER_DATE='2025-06-01T12:00:00Z' GIT_AUTHOR_DATE='2025-06-01T12:00:00Z' git commit -m backdated
 $ git verify-commit HEAD
 Good "git" signature for alice@example.com with ED25519 key SHA256:30/gF7srI49GpVd44oIkphGD6NdBu9bSjQx4G8ffRsM
+```
+
+```mermaid
+flowchart TD
+    KEY["a key with valid-before=20260101<br/>signs a commit today"] --> GIT["git passes the <b>commit's own timestamp</b><br/>to ssh-keygen as -Overify-time"]
+    GIT --> TS{"what date does<br/>the commit carry?"}
+    TS -->|today| EXP["key has expired<br/><b>fails</b>, correctly"]
+    TS -->|"dates set into 2025"| PASS["<b>Good 'git' signature</b>"]
+    PASS -.-> WHY["the timestamp is written<br/>by whoever makes the commit"]
+
+    style EXP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PASS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 > ⚠️ **`valid-before` does not contain a leaked key in git.** Anyone holding the key can

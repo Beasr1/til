@@ -77,6 +77,23 @@ the web. So the policy blocks the one new capability, reading, and leaves sendin
 > "can't read" and "can't send" are different guarantees, CSRF, CORS and file 07's
 > Local Network Access all make sense.
 
+```mermaid
+flowchart LR
+    subgraph SEND["sending — allowed"]
+        direction TB
+        F1["page on games.example submits<br/>a form to bank.example/transfer"] --> F2["the browser sends the POST,<br/>with cookies unless SameSite withholds them"]
+        F2 --> F3["<b>the bank acts on it</b><br/><i>integrity: not protected</i>"]
+    end
+    subgraph READ["reading — blocked"]
+        direction TB
+        R1["page on games.example calls<br/>fetch() on bank.example"] --> R2["the browser sends the request"]
+        R2 --> R3["<b>the response is withheld from the page</b><br/><i>confidentiality: protected,<br/>unless the server allows it with CORS</i>"]
+    end
+
+    style F3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## CSRF, and how cookies got a say
 
 **Cross-site request forgery (CSRF)**: a page on one site makes your browser send a
@@ -209,6 +226,23 @@ it: Firefox at 24 hours and Chromium at 2 hours, and the default when the header
 A low cap means a chatty single-page app pays the extra round trip often. That's a real cost
 on the round-trip arithmetic from file 01.
 
+```mermaid
+flowchart TD
+    REQ["a page's cross-origin fetch()"] --> M{"GET, HEAD or POST, only the listed<br/>headers, and a form Content-Type?"}
+    M -->|"yes — a form could have sent it"| SEND["sent straight away,<br/>with an Origin header"]
+    M -->|"no — PUT, Authorization,<br/>a JSON body…"| PF["<b>preflight</b><br/>OPTIONS, with Origin and<br/>Access-Control-Request-Method / -Headers"]
+    PF --> PA{"does the answer allow this<br/>origin, method and headers?"}
+    PA -->|no| STOP["<b>the real request is never sent</b>"]
+    PA -->|yes| SEND
+    SEND --> AO{"Access-Control-Allow-Origin<br/>matches the page's origin?"}
+    AO -->|yes| READ(["the page gets the response"])
+    AO -->|no| ERR["network error, console says 'CORS'<br/><b>but the server already ran the handler</b>"]
+
+    style STOP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style ERR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style READ fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Credentials: where the strict rules are
 
 By default, `fetch()` across origins sends no cookies. To include them, the page has to ask
@@ -232,6 +266,19 @@ Because a server allowing several origins has to echo the request's `Origin` bac
 send one fixed value, the response varies by request header. The Fetch Standard says to say
 so with `Vary: Origin`. Otherwise a cache can store the response made for one origin and serve
 it to another, or serve a non-CORS copy with no `Access-Control-Allow-Origin` at all.
+
+```mermaid
+flowchart LR
+    A["request from origin A"] --> API["API echoes<br/>Access-Control-Allow-Origin: A"]
+    API --> C[("a cache stores it<br/><b>no Vary: Origin</b>")]
+    B["request from origin B"] --> C
+    C -->|"the stored copy"| X["Allow-Origin names A<br/><b>origin B's page gets a CORS error</b>"]
+    C -.-> FIX["Vary: Origin tells the cache<br/>the response varies by Origin"]
+
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## What CORS is not
 

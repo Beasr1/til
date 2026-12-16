@@ -38,6 +38,17 @@ design, and the RFC says it doesn't try to be otherwise: "a slowing down mechani
 of this specification" (§4). For human-chosen secrets you want a deliberately slow function
 (Argon2, scrypt); for machine secrets you want enough entropy that slowness doesn't matter.
 
+```mermaid
+flowchart LR
+    IN["secret input<br/><i>say, a 62-bit secret</i>"] --> KDF["HKDF<br/><i>fast, by design</i>"] --> KEY["256-bit key"]
+    AT["attacker"] -->|"guess an input,<br/>run your KDF"| KDF
+    KEY -.-> STR["<b>real strength: 62 bits</b><br/>the search is over the inputs,<br/>not the key space<br/><i>'can concentrate existing entropy<br/>but cannot amplify entropy'</i>"]
+    KDF -.-> FIX["what does help:<br/>enough entropy in a machine secret,<br/>a deliberately slow function<br/>(Argon2, scrypt) for a human-chosen one"]
+
+    style STR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 4.4 Online and offline guessing
 
 How fast an attacker can guess depends on how they find out whether a guess was right.
@@ -57,6 +68,18 @@ check guesses offline. Common ways that happens:
 - the secret appears in a database dump or a trace export.
 
 Once guessing is offline, the only question is how much compute the attacker has.
+
+```mermaid
+flowchart LR
+    SEC["the same short secret<br/><i>a 6-digit PIN</i>"]
+    SEC --> ON["checked only by the server,<br/>behind a three-tries lockout"]
+    ON --> FINE["<b>fine</b><br/>online: the server's limits<br/>bound the guessing"]
+    SEC --> LK["something public lets guesses<br/>be checked locally:<br/>its hash on the wire, a message sealed<br/>under a key derived from it,<br/>a database dump or trace export"]
+    LK --> WEAK["<b>weak</b><br/>offline: only the attacker's<br/>hardware bounds the guessing"]
+
+    style FINE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style WEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 4.5 Case study: a UUID as the secret
 

@@ -58,6 +58,28 @@ And it adds two new ways to lose the event:
 - **Errors go only to the log.** The caller already received `201 Created`. A failed
   publish becomes a log line that nobody will reconcile.
 
+```mermaid
+sequenceDiagram
+    participant CL as Caller
+    participant H as Handler
+    participant G as Background goroutine
+    participant K as Kafka
+    CL->>H: request
+    Note over H: saves the record
+    H->>G: go func(), with a fresh context and its own timeout
+    H-->>CL: 201 Created
+    rect rgba(255, 143, 163, 0.18)
+    alt the publish fails
+        G->>K: Publish
+        K--xG: error
+        Note over G: log.Error, a line nobody will reconcile
+    else a deploy stops the process first
+        Note over G: graceful shutdown waited for the HTTP request,<br/>not this goroutine: the publish is dropped
+    end
+    end
+    Note over CL,K: either way the caller already has 201 Created, and the event is lost
+```
+
 ## Durability settings decide what "published" means
 
 When `Publish` returns success, what has actually happened depends on the producer's
@@ -141,6 +163,16 @@ corrects it, then fire-and-forget with a detached context, explicit acks and log
 errors is a fair trade. The question to ask about each event: *if this one is silently
 lost, what is wrong, for how long, and who notices?* If the answer is "a customer's
 status is wrong until someone touches it", that's an outbox.
+
+```mermaid
+flowchart TD
+    Q{"if this event is silently lost,<br/>what is wrong, for how long,<br/>and who notices?"}
+    Q -->|"a slightly stale cache, a delayed<br/>notification, a metric slightly off,<br/>and something else corrects it"| FF["<b>fire-and-forget</b><br/>detached context, explicit acks,<br/>logged errors"]
+    Q -->|"a customer's status is wrong<br/>until someone touches it"| OB["<b>outbox</b><br/>the event is written in the same<br/>transaction as the record"]
+
+    style FF fill:#264653,stroke:#8ecae6,color:#fff
+    style OB fill:#4a2545,stroke:#e0aaff,color:#fff
+```
 
 ## Check yourself
 

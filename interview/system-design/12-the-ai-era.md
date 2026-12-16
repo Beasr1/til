@@ -77,6 +77,26 @@ which "generally includes request queuing time, prefill time, and network latenc
 ([NVIDIA NIM](https://docs.nvidia.com/nim/benchmarking/llm/latest/metrics.html)). Track it
 separately from total latency; they degrade for different reasons.
 
+```mermaid
+sequenceDiagram
+    participant B as Browser
+    participant G as Your gateway
+    participant L as LLM API
+    B->>G: question
+    G->>L: request, streamed as server-sent events
+    rect rgba(149, 213, 178, 0.18)
+    L-->>G: first token
+    G-->>B: first token, relayed over SSE or WebSocket
+    Note over B,L: time to first token, including queuing, prefill and network latency
+    end
+    L-->>G: more chunks
+    G-->>B: relayed as they arrive
+    Note over G: idle timeout must stay above<br/>the longest gap between chunks
+    L-->>G: last chunk
+    G-->>B: last chunk
+    Note over B,L: total latency, in seconds, growing with output length
+```
+
 For work that takes longer than a user will watch (summarising a thousand documents), don't
 hold a request open: put a job on a queue and notify on completion ([file 07](07-asynchronous-work.md)).
 

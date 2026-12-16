@@ -104,6 +104,19 @@ it, is possible, and not needed while publishing is the only way in.
 The cost is a split that has to be kept honest: two lists of rules, "can this run" and "may
 this be published", and every new rule placed in one of them on purpose.
 
+```mermaid
+flowchart TD
+    NEW["engine version N adds<br/>§10.3's check"] --> WHERE{"which list<br/>does it go in?"}
+    WHERE -->|"'can this run',<br/>where a run starts"| RUN["every run meets it,<br/>old revisions' runs included"]
+    RUN --> BROKE["<b>revisions published under N−1<br/>with a road that ends nowhere<br/>stop answering at all</b><br/><i>for callers who never touched them</i>"]
+    WHERE -->|"'may this be published'"| PUB["only new revisions<br/>pass through publishing"]
+    PUB --> KEPT["<b>old revisions keep answering<br/>as they did</b><br/><i>the next revision published<br/>meets the new rule</i>"]
+    PUB -.-> WHY["for free, because a published<br/>revision never changes"]
+
+    style BROKE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style KEPT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 10.3 Finding a road that ends nowhere
 
 File 09 §9.4 gives every edge a **route**: what each earlier step must have answered for the
@@ -126,6 +139,23 @@ records the lookup, with nothing after it. Its block's route is `{user: 2xx, aud
 and the answer's route, `{user: 2xx, …}`, doesn't disagree: one run can take both, and that
 run answers. `audit` is a side branch of a road that does end in an answer, and the check
 leaves it alone, which is the point of asking about routes rather than about edges.
+
+```mermaid
+flowchart LR
+    USER["user"] -->|"2xx"| ORD["orders"]
+    USER -->|"2xx"| PREFS["prefs"]
+    USER -->|"2xx"| AUDIT["audit<br/><i>nothing after it</i>"]
+    USER -->|"404"| B404["<b>user's 404 block</b><br/>route {user: 404}<br/><i>nothing joined</i>"]
+    ORD --> CRM["crm"]
+    PREFS --> CRM
+    CRM --> ANS(["<b>the only answer</b><br/>route {user: 2xx, …}"])
+    AUDIT -.-> SIDE["audit's block: {user: 2xx, audit: 2xx}<br/>doesn't disagree with the answer's route<br/><i>a side branch: left alone</i>"]
+    B404 -.-> LOOSE["disagrees with the only answer's<br/>route about user:<br/><b>a loose end</b>"]
+
+    style ANS fill:#1b4332,stroke:#95d5b2,color:#fff
+    style B404 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LOOSE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Where to report it matters as much as finding it. Had `user`'s `404` led to a `fallback`
 step, and `fallback` to nothing, every block on that branch would fail the test: `user`'s
@@ -162,6 +192,13 @@ a problem at publishing, like a loose end. A step with both is a contradiction: 
 never be taken. It costs the author a click per step. It buys a definition that says, for
 every step, what happens when it fails.
 
+| The step's catch block | The "fail the run" flag | At publishing |
+|---|---|---|
+| has an edge onward | not set | its failures go on, down that edge |
+| has no edge | set | it fails the run, on purpose |
+| has no edge | not set | a problem, like a loose end: nobody decided |
+| has an edge onward | set | a contradiction: the edge would never be taken |
+
 ## 10.5 One shape for every error
 
 A caller can get an error four ways from a workflow like this one:
@@ -191,6 +228,19 @@ step got an answer, the upstream's `status`, `headers` and `body`. Unwritten, it
 details (06 §6.5). It answers 1, 2 and 3. The author picks which of the upstream's words reach
 the caller, if any, in one place. The fourth answers as written, because a body the author wrote
 is already a decision.
+
+```mermaid
+flowchart LR
+    E1["<b>1</b> · the run gives no answer<br/><i>502, 504 or 500 by cause</i>"] --> EB
+    E2["<b>2</b> · an answer joined straight<br/>to an error block<br/><i>a listed status of 400 or more</i>"] --> EB
+    E3["<b>3</b> · an answer joined straight<br/>to a catch block"] --> EB
+    EB["<b>the workflow's error body</b><br/>written once: an expression over the run,<br/>the error as {code, detail, node}<br/>and, when the step got an answer,<br/>the upstream's status, headers and body<br/><i>unwritten: problem details</i>"] --> CALLER(["the caller"])
+    E4["<b>4</b> · an answer whose body<br/>the author wrote"] -->|"as written"| CALLER
+    E2 -.->|"without one body"| LEAK["whatever the upstream sent,<br/>in the upstream's words:<br/><i>'user u-404 not in shard eu-3'</i>"]
+
+    style EB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Why `400` is the line: [RFC 9110 §15](https://www.rfc-editor.org/rfc/rfc9110.html#section-15)
 calls the `4xx` and `5xx` classes client and server errors. A listed `3xx` is a redirection, not
@@ -231,6 +281,8 @@ flowchart LR
     crm -->|"catch"| fallback
     crm -.->|"catch"| a500["answer 1: 500"]
     fallback -->|"2xx"| a200
+    style a500 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style fallback fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 Every run that reaches `fallback`'s line got there through `crm`'s catch block, and that

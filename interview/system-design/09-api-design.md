@@ -128,10 +128,14 @@ sequenceDiagram
     S->>D: insert key k1 (unique) → ok
     S->>S: charge card
     S->>D: save response for k1
+    rect rgba(255, 143, 163, 0.18)
     S--xC: 201 (response lost)
+    end
+    rect rgba(149, 213, 178, 0.18)
     C->>S: retry, Idempotency-Key: k1
-    S->>D: insert k1 → conflict; load saved response
+    S->>D: insert k1 → conflict#59; load saved response
     S->>C: 201 (same response, no second charge)
+    end
 ```
 
 Stripe's [idempotent requests](https://docs.stripe.com/api/idempotent_requests) are the
@@ -181,6 +185,19 @@ Stripe's version is the interesting one to know. Brandur Leach's
 their account is automatically pinned to the most recent version available". Internally,
 the latest code runs and a chain of version-change modules transforms responses "backwards
 from the current API version" for older clients.
+
+```mermaid
+flowchart LR
+    FIRST["the account's <b>first</b><br/>API request"] -.->|"pins it to the most<br/>recent version"| PIN["pinned version<br/><i>named by its release date</i>"]
+    REQ["a later request<br/>from an older client"] --> CODE["<b>the latest code runs</b>"]
+    CODE --> CUR["response in the<br/>current API version"]
+    CUR -->|"transformed backwards"| VC["chain of version-change modules<br/><i>the compatibility layer</i>"]
+    VC --> OUT["response in the<br/>account's pinned version"]
+    PIN -.-> OUT
+
+    style CODE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style VC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 What counts as breaking: removing or renaming a field, changing a type, making an optional
 field required, changing an error code clients branch on. Adding an optional field or a new

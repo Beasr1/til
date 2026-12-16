@@ -47,6 +47,24 @@ Note where the loss sits in model B: 200 of the 222 lost users abandoned after t
 failure. They never exercised the retry the design was counting on. Adding a fourth attempt
 would have helped almost none of them.
 
+```mermaid
+flowchart TD
+    A1["<b>attempt 1</b>"] -->|"rejected — 10% per capture"| F1{"failed once"}
+    F1 -->|"20% abandon"| L1["<b>gone after the first failure</b><br/>200 of model B's 222 lost users —<br/>they never reach a retry"]
+    F1 -->|retry| A2["<b>attempt 2</b><br/><i>retries are a harder population:<br/>model C puts their reject rate<br/>at 40%, not 10%</i>"]
+    A2 -->|rejected| F2{"failed again"}
+    F2 -->|"20% abandon"| LOST
+    F2 -->|retry| A3["<b>attempt 3</b><br/>the last one allowed"]
+    A3 -->|rejected| LOST["<b>journey lost</b><br/>model A 0.10% · B 2.22% · C 3.66%<br/><i>model A has no abandon edges</i>"]
+    L1 --> LOST
+    A1 -->|pass| OK(["through"])
+    A2 -->|pass| OK
+    A3 -->|pass| OK
+
+    style L1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style A2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** This is why "we allow three attempts" is not the reassurance it
 > sounds like. Retries only help users who take them. If a fifth of your failures leave
 > immediately, your effective allowance is much closer to one attempt than three, and the
@@ -93,6 +111,26 @@ If "cannot measure" resolves to *retry*, and retries are unlimited, then:
 
 Abstention is correct. **Unbounded abstention is not.** The fix is not to make the detector
 guess; it is to cap and to count.
+
+The same loop as an attacker runs it. They never abandon:
+
+```mermaid
+flowchart TD
+    ATT["attacker presents"] --> DET{"detector"}
+    DET -->|"accepts — per-attempt APCER p"| WIN["<b>breach</b><br/>one success is all they need"]
+    DET -->|rejects| CAP{"under the cap?"}
+    DET -->|"cannot measure"| ABS["<b>abstains</b><br/><i>induced cheaply: cover a sensor,<br/>move out of range</i>"]
+    ABS -->|"counted against the cap"| CAP
+    ABS -->|"not counted"| FREE["<b>a free draw</b><br/>costs the attacker nothing"]
+    FREE --> ATT
+    CAP -->|"attempts left — or no cap at all"| ATT
+    CAP -->|"cap reached"| STOP["<b>stop</b><br/>1 − (1 − p)^k is bounded"]
+    ATT -.-> NOTE["at p = 5% with no cap:<br/>64.2% breach in 20 tries"]
+
+    style WIN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FREE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style STOP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 3.5 What to actually do
 

@@ -51,6 +51,21 @@ threshold (200 ms here), then samples the main thread's stack every few millisec
 here) until it returns, and records the innermost frames, the heaviest frames and the
 heaviest whole stacks.
 
+```mermaid
+sequenceDiagram
+    participant W as Watchdog thread
+    participant M as Main thread
+    M->>M: leaves its run loop
+    Note over W: away longer than 200 ms?
+    rect rgba(255, 143, 163, 0.18)
+    loop every 15 ms, until it returns
+        W->>M: sample the stack
+    end
+    end
+    M->>M: back in its run loop
+    W->>W: record the innermost frames, the heaviest<br/>frames and the heaviest whole stacks
+```
+
 Two things make this possible and cheap on Apple's arm64 devices:
 
 - **Frame pointers are always there.** Apple's arm64 ABI requires that "The frame pointer
@@ -70,6 +85,20 @@ your code at all, and the stack sits in a system call. The cold-start stall in
 [file 06 §6.3](06-start-up-and-warm-up.md#63-contention-the-first-frame-waits-behind-everything)
 was found exactly this way: 2.7 seconds with the main thread parked in the GPU driver,
 waiting behind pipeline compiles.
+
+```mermaid
+flowchart TD
+    A["the main thread is away<br/>from its run loop"] --> Q1{"has it reached<br/>'about to wait'?<br/><i>a run-loop observer says</i>"}
+    Q1 -->|"yes: it's waiting"| IDLE["<b>idle</b><br/>asleep, waiting for the next event or frame:<br/>the healthy state"]
+    Q1 -->|"not for 200 ms"| SAMP["busy or blocked:<br/>sample its stack"]
+    SAMP --> Q2{"where do the<br/>samples land?"}
+    Q2 -->|"in running code: ours,<br/>a framework's, the system's"| BUSY["<b>busy</b><br/>that code is doing the work"]
+    Q2 -->|"none in your code,<br/>the stack sits in a system call"| BLK["<b>blocked</b><br/>the fix is usually elsewhere:<br/>the thing it's waiting for"]
+    BLK -.-> EX["2.7 s parked in the GPU driver,<br/>behind pipeline compiles"]
+
+    style IDLE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BLK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 7.4 The platform's own reports
 

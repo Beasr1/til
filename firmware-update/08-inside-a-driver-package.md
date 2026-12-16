@@ -380,6 +380,15 @@ worse:
   says "Windows SDK" is incomplete for anything that builds a driver package, even one with no
   driver code in it.
 
+```
+ Windows Kits\10\bin\
+ ├── 10.0.26100.0\     SDK     SignTool, MakeCat
+ └── 10.0.28000.0\     WDK     Inf2Cat            ← on one observed build machine
+          ▲
+          ├─ a tool finder that builds the path from the SDK's version never looks here
+          └─ SDK only: no Inf2Cat anywhere, and the SDK's folder still looks complete
+```
+
 ## 8.5 Signing it: SignTool
 
 Microsoft's test-signing example:
@@ -428,6 +437,18 @@ affixed and thereby trust the signature if it was valid at that time."
 > the signature was made, so that "was the certificate valid at the time?" still has an answer
 > after the certificate has expired. Leave it out and every package you sign has an expiry date
 > nobody wrote down: the day the certificate expires. It also passes every test until that day.
+
+```
+                    signed                              certificate expires
+                    │                                   (or is revoked)
+                    │                                   │
+  no timestamp      ├────────────── valid ──────────────┤  treated as unsigned
+                    │                                   │
+  timestamped       ├────────────── valid ──────────────┼───────── still valid ─────────▶
+                    │                                   │
+                    └─ the countersignature records when it was signed, so "was the
+                       certificate valid at the time?" still has an answer afterwards
+```
 
 ### Verifying
 
@@ -494,6 +515,21 @@ side of chapter 7's *clean up your own history*.
 PnPUtil will not force it onto the device." A package can stage cleanly, report success, and
 leave the device on the driver it had. Check what actually bound with
 `pnputil /enum-devices /drivers` (Windows 10 2004 onwards).
+
+```mermaid
+flowchart TD
+    ADD["pnputil /add-driver x.inf /install"] --> STG["<b>staging</b> checks: a CatalogFile directive,<br/>hashes for the INF and its files,<br/>a trusted signature, INF syntax,<br/>every referenced file present"]
+    STG --> STORE[("driver store<br/>INF given a published oem name,<br/>catalog to CatRoot")]
+    STORE --> DEVQ{"a device with a matching<br/>hardware id present?"}
+    DEVQ -->|"not yet"| WAIT["sits staged and unused<br/><i>e.g. until the device<br/>enters its bootloader</i>"]
+    DEVQ -->|yes| RANK{"highest-ranked driver<br/>on the system?"}
+    RANK -->|yes| BOUND["<b>bound to the device</b>"]
+    RANK -->|no| KEPT["<b>success reported,</b><br/>device keeps the driver it had"]
+    KEPT -.-> CHK["check what actually bound:<br/>pnputil /enum-devices /drivers"]
+
+    style BOUND fill:#1b4332,stroke:#95d5b2,color:#fff
+    style KEPT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### Where trust comes from at staging
 

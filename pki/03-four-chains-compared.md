@@ -122,6 +122,26 @@ including the distinction that decides what you may believe.
 > certificate, challenge without chain accepts a key the attacker generated in software. The
 > pairing is the invariant, and it is worth more than any individual scheme's details.
 
+```mermaid
+flowchart LR
+    subgraph CHAIN["part 1 — a chain"]
+        direction TB
+        C1["certificate chains to an<br/><b>out-of-band anchor</b>"] --> C2["establishes <b>provenance</b>"]
+    end
+    subgraph CHAL["part 2 — a fresh challenge, signed now"]
+        direction TB
+        H1["the thing in front of you<br/>signs <b>your</b> nonce"] --> H2["establishes it <b>holds the key</b>"]
+    end
+    C2 --> BOTH["<b>both parts: the invariant</b><br/>eID — chains to a state, the card signs your nonce<br/>attestation — chains to Google, the attested key signs your nonce"]
+    H2 --> BOTH
+    CHAIN -.->|alone| NOCHAL["accepts a <b>copied certificate</b>"]
+    CHAL -.->|alone| NOCHAIN["accepts a key the attacker<br/><b>generated in software</b>"]
+
+    style BOTH fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOCHAL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style NOCHAIN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 3.4 APK signing — the one that is not a chain
 
 An Android app's signing certificate looks like the other three. It is X.509, it has a subject,
@@ -171,6 +191,26 @@ was endorsed by the old one, so an app can rotate keys without becoming a differ
 a linked sequence of signatures, and it is *not* a certification path: there is no authority, no
 `basicConstraints`, and nothing it terminates at other than the key you already pinned. Rotation
 proof, not vouching hierarchy.
+
+```mermaid
+flowchart LR
+    subgraph PATH["eID, TLS — a certification path"]
+        direction TB
+        A1["leaf"] -->|"issuer · signature"| A2["intermediate"]
+        A2 -->|"issuer · signature"| A3["anchor<br/><i>configured</i>"]
+    end
+    subgraph PIN["APK signing — a pinned key"]
+        direction TB
+        P1["self-signed certificate<br/><i>issuer = subject</i>"] --> P2["SHA-256 digest of<br/>the signing certificate"]
+        P2 --> P3{"<b>equals the<br/>stored digest?</b>"}
+    end
+    P1 -.->|"go looking for its issuer CAs"| NONE["<b>there are none</b><br/>a mechanism imported from<br/>a system that needed it"]
+    P3 -.-> LIN["v3 signing lineage: the old key<br/>endorses the new one<br/><i>rotation proof, not vouching hierarchy</i>"]
+
+    style PIN fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style P3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 3.5 Side by side
 

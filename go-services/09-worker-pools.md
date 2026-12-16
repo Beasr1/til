@@ -78,6 +78,13 @@ The fix is to never let order carry meaning:
 | Carry the key | Put the input's identity in the result (`Result{InputID: …}`) and join on it |
 | Use `errgroup` | `g.Go(func() error { results[i], err = fn(ctx, inputs[i]); return err })`, which is the slot pattern with error handling (chapter 5) |
 
+```
+                      index 0                index 1
+ inputs               item-A (the slower)    item-B
+ append, under mutex  result-of-item-B       result-of-item-A     completion order: paired with the wrong input
+ results[i] = …       result-of-item-A       result-of-item-B     slot i: paired with inputs[i]
+```
+
 > ⚠️ When a result carries *some* of its identity (one field set from the input after the
 > call) but the caller reads the rest from `inputs[i]`, the record is half right. A field like
 > "source" can be correct while "id" and "path" belong to a different input. Review every place
@@ -93,6 +100,20 @@ When that caller is a queue consumer, `nil` means "commit". So the failed item's
 committed without being processed or dead-lettered: at-most-once delivery for exactly the
 messages that needed attention. (See [kafka/03](../kafka/03-offsets-and-delivery-guarantees.md),
 "Committing regardless of outcome".)
+
+```mermaid
+flowchart TD
+    T["one of three tasks fails"] --> E["its error goes into errCh"]
+    E --> SEL["the final select reads at most one error"]
+    SEL --> LOG["logs it"]
+    LOG --> NIL["<b>return nil</b>"]
+    NIL --> C{"the caller"}
+    C -->|"a queue consumer:<br/>nil means commit"| CM["<b>the failed message is committed</b><br/>not processed, not dead-lettered"]
+    C -.-> SAME["can't tell a batch where every task failed<br/>from one where none did"]
+
+    style NIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style CM fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Two smaller problems in the same lines:
 
@@ -125,6 +146,16 @@ chunk 3 failed at 300ms: context deadline exceeded
 The last two calls were healthy. They failed because they spent their budget waiting for a
 slot. Raising the deadline doesn't scale: the total time is roughly `tasks ÷ concurrency ×
 per-task time`, and a deadline sized for today's batch is too small for next month's.
+
+```
+one 300 ms deadline, made once for the batch, two calls at a time
+
+             0 ms              100 ms            200 ms            300 ms
+             ├─────────────────┼─────────────────┼─────────────────┤
+running      │ chunks 5, 0     │ chunks 1, 2     │ chunks 4, 3     │
+result         ok at 100 ms      ok at 200 ms      failed at 300 ms:
+                                                   deadline exceeded
+```
 
 The usual repair is a deadline per task, started when the task starts, plus an overall cap.
 But a child context can't outlive its parent. From the same run:

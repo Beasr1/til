@@ -173,6 +173,32 @@ The refusal names the root, `orders at revision 5`, not the path to `old-crm`. T
 answer, and it can puzzle: nothing in `orders` mentions `old-crm`. A path, `through billing at
 revision 3`, costs one more column in the walk.
 
+The red path is the output's second line.
+
+```mermaid
+flowchart LR
+    subgraph LIVE["the live set: each workflow's latest and published revisions"]
+        direction TB
+        O6["orders at 6"]
+        O5["orders at 5<br/><i>served</i>"]
+        B4["billing at 4<br/><i>latest and served</i>"]
+        LP["loopy at 1"]
+    end
+    O6 -->|"pins"| UA["users-api at 2"]
+    O5 -->|"pins"| B3["billing at 3<br/><i>billing has moved on</i>"]
+    B3 -->|"pins"| OC["old-crm at 1"]
+    B4 -->|"pins"| NC["new-crm at 1"]
+    LP -->|"pins itself"| LP
+    RT["retired at 2<br/><i>saved, not live</i>"] -->|"pins"| LG["legacy at 1"]
+    OC -.-> REF["archive old-crm:<br/><b>refused, for orders at 5</b><br/><i>though nothing in orders names it</i>"]
+    LG -.-> FREE["archive legacy: <b>free</b><br/>no live revision reaches it"]
+
+    style LIVE fill:transparent,stroke:#ffb703,stroke-width:2px
+    style OC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style REF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FREE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 <details><summary>Rust</summary>
 
 Standard library only, built with rustc 1.96 and `--edition 2024`. It prints the same five lines.
@@ -405,6 +431,16 @@ on a pool of four: each takes a connection and waits for the lock; the one that 
 pool for a second connection; there's none, because the other three hold one each, waiting for the
 lock it holds. Nobody moves until something times out.
 
+```mermaid
+flowchart LR
+    HOLD["<b>the publish holding the lock</b><br/>on its first connection"] -->|"waits for a second connection:<br/>the other three hold the rest"| WAITERS["<b>the other three publishes</b><br/>each holding one of the<br/>pool's four connections"]
+    WAITERS -->|"each waits for<br/>the lock it holds"| HOLD
+    HOLD -.-> STUCK["nobody moves until<br/>something times out"]
+
+    style HOLD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WAITERS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 That needs every connection taken before the holder asks for its second, which a `BEGIN` round
 trip makes all but certain under load. Here's the measurement, a pool of four simulated with a
 channel, the lock with another, a 200 ms deadline, as I ran it with Go 1.24.4:
@@ -559,6 +595,20 @@ The tension is the law, not the code. GDPR's storage limitation says personal da
 ([Art. 5(1)(e)](https://gdpr-info.eu/art-5-gdpr/)). A secret that's personal data and kept sealed
 for ever doesn't fit. Destroying has to exist too, as its own action: drop the value, keep the
 record that there was one, its name, and when it went.
+
+```mermaid
+flowchart LR
+    KEEP{"archiving a secret:<br/>keep the value?"}
+    KEEP -->|"yes"| DIS["<b>disable</b><br/>nothing can read it,<br/>the value stays, sealed"]
+    KEEP -->|"no"| LEAK["a run that still met it,<br/>echoed back by an API,<br/><b>keeps it in the clear</b>"]
+    DIS -->|"restore"| BACK["back in use"]
+    DIS -->|"its own action"| DES["<b>destroy</b><br/>the value is gone for good<br/>kept: the record that there was one,<br/>its name, and when it went"]
+    DIS -.-> MASK["the masker reads every secret,<br/>archived or not"]
+    DES -.-> AWS["AWS makes it mandatory: a deleted<br/>secret is inaccessible, then deleted<br/>after a recovery window of<br/>at least seven days"]
+
+    style DIS fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LEAK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 12.8 Read-only is the server's job
 

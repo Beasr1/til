@@ -109,6 +109,25 @@ firewall state, and the server's replies ride back through the hole that packet
 opened. The server, meanwhile, has a public address and no filter in front of it
 for its listening port. One side is reachable, so it works.
 
+```mermaid
+sequenceDiagram
+    participant L as Laptop<br/>192.168.1.23:51000
+    participant N as NAT + firewall<br/>public 198.51.100.7
+    participant S as Server<br/>203.0.113.10:443
+    participant ST as A stranger outside
+    L->>N: outbound packet: the client speaks first
+    Note over N: creates the mapping<br/>192.168.1.23:51000 ↔ 198.51.100.7:62001<br/>and the firewall state
+    N->>S: source rewritten to 198.51.100.7:62001
+    rect rgba(149, 213, 178, 0.18)
+    S->>N: reply to 198.51.100.7:62001
+    N->>L: matches the mapping: delivered
+    end
+    rect rgba(255, 143, 163, 0.18)
+    ST->>N: unsolicited packet to 198.51.100.7
+    Note over N: not a reply to any outbound flow:<br/>dropped
+    end
+```
+
 Peer-to-peer breaks that asymmetry. Both machines are behind NATs and firewalls.
 Each is willing to *send*, but each will drop anything that arrives before it has
 sent. Two receptionists, both refusing unsolicited calls.

@@ -73,6 +73,26 @@ People design for "the consumer might crash". Redelivery is more common than tha
 If the handler is idempotent, all of these are harmless. If it isn't, each one is a small
 data bug.
 
+The rebalance case, step by step:
+
+```mermaid
+sequenceDiagram
+    participant A as Consumer A (old owner)
+    participant K as Kafka
+    participant B as Consumer B (new owner)
+    Note over K: group's committed offset: 41
+    K->>A: 41, 42
+    Note over A: processes 41 and 42,<br/>hasn't committed yet
+    Note over A,B: rebalance: a member joins, leaves or is judged dead
+    K->>B: partition reassigned to B
+    B->>K: fetch from the committed offset, 41
+    rect rgba(255, 143, 163, 0.18)
+    K->>B: 41, 42 again
+    Note over B: processes 41 and 42 a second time
+    end
+    Note over A,B: harmless if the handler is idempotent, a small data bug if not
+```
+
 ## Committing an offset commits everything before it
 
 Kafka stores one offset per partition, not a set of processed messages. kafka-go's
@@ -132,6 +152,19 @@ The order of operations has to be:
 2. Only then commit.
 3. If the dead-letter write itself fails, don't commit. Stop, back off, or crash, so the
    message is redelivered.
+
+```mermaid
+flowchart TD
+    P["process the message"] -->|ok| CM["commit"]
+    P -->|fails| DL["write the failure to<br/>the dead-letter topic"]
+    DL --> W{"did that write succeed?"}
+    W -->|"yes, confirmed"| CM
+    W -->|no| ST["<b>don't commit</b><br/>stop, back off or crash<br/>→ the message is redelivered"]
+    W -.->|"log it and commit anyway"| GONE["<b>the message is gone</b><br/>Kafka has moved past it,<br/>the only trace is a log line"]
+
+    style ST fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Check yourself
 

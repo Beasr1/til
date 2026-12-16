@@ -86,6 +86,19 @@ should almost never fire. Count how often it does.
 > have, which is why the field reaches for limiters (signal-dependent) rather than fixed
 > divisions (membership-dependent).
 
+```mermaid
+flowchart LR
+    IN["decoded streams"] --> FH["fixed headroom<br/>scale each by, say, 0.5 (−6 dB)"]
+    FH --> SUM["sum<br/><i>in f32, may pass ±1.0 here</i>"]
+    SUM --> LIM["<b>limiter</b><br/>near full scale, reduce gain<br/>smoothly for a short time"]
+    LIM --> CL["hard clamp to ±1<br/><i>the backstop: should almost never<br/>fire. Count how often it does</i>"]
+    CL --> OUT["device or i16 conversion"]
+    SUM -.-> DIV["divide by N instead<br/>scales by who is <b>connected</b>,<br/>not who is <b>talking</b>"]
+
+    style LIM fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DIV fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ### Where to mix
 
 | Design | Who mixes | Upload | Download per client | Notes |
@@ -140,6 +153,21 @@ So VADs are tuned to prefer false positives, with two standard tricks:
   choice, not a standard.)
 - **Hysteresis**: require a stronger signal to *start* transmitting than to *keep*
   transmitting, so the gate doesn't flutter on borderline frames.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    Silent: not transmitting
+    Talking: transmitting speech
+    Hangover: still transmitting, a few hundred ms<br/>after the last speech frame
+    [*] --> Silent
+    Silent --> Talking: signal clears the stronger start level
+    Talking --> Hangover: falls below the weaker keep level
+    Hangover --> Talking: speech again
+    Hangover --> Silent: hangover runs out
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    class Hangover good
+```
 
 The simplest VAD is an energy threshold on each frame (RMS above some level). It fails in
 noisy rooms, where background noise crosses any fixed threshold, and on quiet speakers.

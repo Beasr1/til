@@ -94,6 +94,16 @@ version is **`ro.product.first_api_level`**; a value of **33** or higher (Androi
 means the ramdisk is in `init_boot`. AOSP phrases the rule in version terms; the
 `first_api_level` property is the standard way to detect it in the field.
 
+```mermaid
+flowchart TD
+    P["read <b>ro.product.first_api_level</b><br/><i>the launch version, not the current one</i>"] --> Q{"33 or higher?<br/>Android 13 = API 33"}
+    Q -->|yes| IB["ramdisk in <b>init_boot.img</b><br/>fastboot flash init_boot …"]
+    Q -->|no| BT["ramdisk in <b>boot.img</b><br/>fastboot flash boot …"]
+    BT -.-> TR["shipped on Android 12,<br/>updated to 13: <b>still boot</b>"]
+
+    style TR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 6.4 Zygisk and the DenyList
 
 Two Magisk features connect this chapter to files 04 and 09.
@@ -132,6 +142,21 @@ for the checking app — so the check comes back negative on a device that is ve
 > bootloader is still unlocked; Verified Boot still reports **orange** (file 05); and Key
 > Attestation / Play Integrity read that from below Magisk (file 10). DenyList can win the
 > on-device argument and still lose the attested one.
+
+```mermaid
+flowchart TD
+    DEV["<b>systemlessly rooted device</b><br/>the checking app is on the DenyList"]
+    DEV --> APP["<b>on-device root check</b><br/>runs as an app, inside the<br/>environment root controls"]
+    APP --> A1["su in /system?<br/>not there"]
+    APP --> A2["Magisk's traces?<br/>unmounted for this app"]
+    A1 --> CLEAN["<b>'clean'</b><br/>on a device that is very much rooted"]
+    A2 --> CLEAN
+    DEV --> HW["<b>below root: the hardware</b><br/>bootloader still unlocked,<br/>Verified Boot still reports orange"]
+    HW --> SRV["Key Attestation / Play Integrity<br/>read it from below Magisk"]
+
+    style CLEAN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SRV fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Check yourself
 

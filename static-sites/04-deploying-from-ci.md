@@ -90,6 +90,26 @@ signature and the claims instead of checking a password. GitHub summarises the b
 "no cloud secrets" and tokens "only valid for a single job"
 ([GitHub — OpenID Connect](https://docs.github.com/en/actions/concepts/security/openid-connect)).
 
+```mermaid
+sequenceDiagram
+    participant J as Deploy job
+    participant CI as CI provider
+    participant H as Host
+
+    rect rgba(149, 213, 178, 0.18)
+    Note over J,H: OIDC
+    J->>CI: request a token (needs id-token: write)
+    CI-->>J: signed statement — repo R, ref refs/heads/main, workflow W
+    J->>H: deploy, presenting the signed token
+    H->>H: check the signature and the claims
+    H-->>J: deployment accepted
+    Note over J,CI: the token expires with the job
+    end
+    Note over J,H: long-lived secret
+    J->>H: deploy, presenting the stored API token
+    H-->>J: accepted — from anywhere, until revoked
+```
+
 > **Teacher's aside.** People think of OIDC as "a fancier secret". The difference is
 > structural: a secret is something the job *has*; an OIDC token is a description of what
 > the job *is*, signed by someone the host trusts. You can't leak "being the main-branch
@@ -239,6 +259,18 @@ Where to get the hash:
 > trust the file once, when you choose it; the hash makes sure every later build gets the
 > file you trusted. That's the same reasoning as a lockfile.
 
+```mermaid
+flowchart TD
+    PICK["<b>once</b>, when you choose the version:<br/>trust the file, record its SHA-256"] --> BUILD["every later build:<br/>download that version"]
+    BUILD --> CMP{"sha256sum -c:<br/>does it match the<br/>recorded hash?"}
+    CMP -->|yes| RUN["extract and run it"]
+    CMP -->|no| STOP["<b>non-zero exit:<br/>the build stops</b>"]
+    SWAP["a release asset swapped next month,<br/>a mirror serving something else,<br/>a redirect to the wrong file"] -.->|"made loud here"| CMP
+
+    style SWAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style STOP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Neither Hugo's docs nor GitHub's starter workflow verify a checksum, as of October 2026
 — both pin the version and download it. They're good starting points; this is the line
 to add.
@@ -274,6 +306,22 @@ the action's repository and not a repository fork"
 (I've left the SHA as a placeholder rather than print one you might paste without
 checking. Get it from the action's release page or `git ls-remote`, from the action's own
 repository.)
+
+```mermaid
+flowchart LR
+    subgraph TAG["uses: actions/deploy-pages@v5 — a tag"]
+        direction TB
+        T1["whoever controls the action's<br/>repository moves the tag"] --> T2["<b>your workflow runs that code</b><br/>with your job's permissions and secrets;<br/>nothing in your repository changed"]
+    end
+    subgraph SHA["uses: …@full-length commit SHA"]
+        direction TB
+        S1["an immutable reference"] --> S2["<b>runs the code you pinned</b>"]
+    end
+    T2 -.-> TJ["tj-actions/changed-files, March 2025:<br/>version tags moved to a malicious commit —<br/>tag users ran it, SHA-pinned workflows didn't"]
+
+    style T2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Two newer GitHub features push in the same direction, and both are worth knowing exist:
 
@@ -313,6 +361,22 @@ official Zola Pages action's example uses `true` instead
 For a static host that swaps deployments atomically, cancelling mid-upload is probably
 harmless; for anything that copies files in place, it can leave a half-updated site. If
 you don't know which your host does, use `false`.
+
+```mermaid
+flowchart TD
+    NEW["a new run is queued"] --> G{"in a concurrency group?"}
+    G -->|no| RACE["<b>runs race</b><br/>the older build can finish deploying<br/>after the newer one — the site goes backwards"]
+    G -->|yes| Q{"a run already<br/>running in the group?"}
+    Q -->|no| GO["it runs"]
+    Q -->|yes| CIP{"cancel-in-progress?"}
+    CIP -->|false| PEND["<b>waits as pending</b>; any older pending<br/>run is cancelled — the running deploy<br/>finishes, then the newest runs"]
+    CIP -->|true| KILL["the running job is killed<br/>as soon as the newer one queues"]
+    KILL -.-> HALF["a host that copies files in place<br/>can be left half-updated"]
+
+    style RACE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style PEND fill:#1b4332,stroke:#95d5b2,color:#fff
+    style HALF fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.9 The deploy to Cloudflare, for contrast
 

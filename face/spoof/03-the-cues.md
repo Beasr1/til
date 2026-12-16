@@ -121,6 +121,19 @@ it generalises better.
 **Where it fails.** Masks. A silicone mask has real depth. Every depth cue passes it. This
 is why mask attacks are the expensive end of the threat model.
 
+```mermaid
+flowchart LR
+    MV["move the camera<br/>or the head slightly"] --> RF["<b>real face</b><br/>near points (nose) shift<br/>more than far ones (ears)"]
+    MV --> FL["<b>print or screen</b><br/>a plane"]
+    MV --> MK["<b>silicone mask</b><br/>real depth"]
+    RF --> PX1["parallax"]
+    FL --> PX0["<b>no parallax at all</b><br/>the flat attack shows itself"]
+    MK --> PX2["<b>parallax, like a real face</b><br/>every depth cue passes it"]
+
+    style PX0 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PX2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 3.6 Motion and rPPG
 
 **Motion.** Blinks, micro-expressions, small head movements. Beat by replaying a video.
@@ -137,6 +150,21 @@ re-capture.
 **Where it fails.** rPPG needs a decent stretch of video (typically several seconds),
 tolerable lighting, and a reasonably still subject. It's fragile in motion and useless on
 a single image. Real deployments treat it as corroboration, not a gate.
+
+```mermaid
+flowchart TD
+    HB["the heart pushes blood<br/>through facial capillaries"] --> GR["blood absorbs green light<br/>more than red"]
+    GR --> OSC["<b>the face's average colour oscillates<br/>very slightly at the pulse rate</b>"]
+    OSC --> CAM["a camera recovers it from<br/>a video of a still face"]
+    CAM --> Q{"what is in front<br/>of the camera?"}
+    Q -->|"bona fide"| PULSE["<b>a pulse</b>"]
+    Q -->|"printed photo"| NONE["no pulse"]
+    Q -->|"replayed video"| GONE["pulse signal largely<br/>destroyed by the re-capture"]
+    CAM -.-> NEED["needs several seconds of video,<br/>tolerable light, a still subject —<br/>so: corroboration, not a gate"]
+
+    style PULSE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NEED fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 3.7 Context — the underrated one
 

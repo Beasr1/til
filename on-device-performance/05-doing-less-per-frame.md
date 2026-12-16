@@ -44,6 +44,27 @@ into the same texture the previous frame had sampled was slower (15.2 fps agains
 allocating a fresh one. Reusing a resource the GPU may still be reading can force the driver
 to wait or copy behind your back.
 
+```mermaid
+flowchart LR
+    subgraph OLD["original path, 25–30 times a second"]
+        direction TB
+        C1[("camera frame<br/><i>in memory the camera stack owns</i>")] --> CP["full-frame copy<br/>into the app's memory"]
+        CP --> UP["full-frame upload<br/>to a GPU texture"]
+        UP --> S1["app's shader:<br/>YUV to RGB"]
+    end
+    subgraph NEW["hardware buffer, Android 8 and later"]
+        direction TB
+        C2[("camera frame<br/><i>in a buffer both the camera<br/>and the GPU can use</i>")] --> IM["<b>imported as a texture</b><br/>no CPU copy, no upload"]
+        IM --> S2["app's shader:<br/>YUV to RGB<br/><i>within 0.3–0.6 levels out of 255<br/>of the copy path</i>"]
+    end
+    OLD -.-> OV["older Android versions<br/>keep the copy"]
+    NEW -.-> GAIN["terminal, document page:<br/>21.1 → 23.5 fps from this fix alone"]
+
+    style CP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style UP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style IM fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 5.3 Fewer passes, sometimes
 
 The translucent overlay was drawn as a separate pass over the camera feed. Merging it into the
@@ -81,6 +102,18 @@ Two proposals followed. Neither was built, so their savings are estimates:
   0.58), for every layer whose cost scales with pixels. Text and lines soften slightly, so
   it needs a designer's eye.
 
+```
+  the mid-range phone after the three fixes: one frame's GPU time, in ms
+
+                     0         5         10        15        20        25     29
+                     ├─────────┼─────────┼─────────┼─────────┼─────────┼───────┤
+  whole frame        ██████████████████████████████████████████████████████████  29
+  text and buttons   ███████████████████████████▋                                13.8
+  camera feed        ██████████████                                              7
+
+  each measured by leaving it out (file 02 §2.6), so each bar starts at zero
+```
+
 ## 5.5 Decide on the cost of the thing you'd remove
 
 The screen had a fallback for weak devices: replace the blurred translucent overlay with a
@@ -96,6 +129,28 @@ The rule that replaced it measures the blur's own passes, for two seconds after 
 two, and keeps the blur unless they cost more than a set limit (3 ms, a product decision).
 Measured: the mid-range phone's blur cost 2.4 ms and kept the blur; the terminal's cost about
 7 ms (an upper bound, since its GPU has no timer queries) and went solid.
+
+```mermaid
+flowchart LR
+    subgraph FIRST["the first rule"]
+        direction TB
+        A1{"whole frame's GPU time,<br/>first two seconds,<br/>over 16 ms?"}
+        A1 -->|"mid-range phone: yes"| A2["<b>solid</b>, though the blur was<br/>0.7 ms of a 29 ms frame"]
+        A1 -->|"terminal: yes"| A3["<b>solid</b>, judged on warm-up:<br/>shader compiles, clock ramping up"]
+    end
+    subgraph SECOND["the rule that replaced it"]
+        direction TB
+        B1{"the blur's own passes,<br/>for two seconds after the first two,<br/>over 3 ms?<br/><i>a product decision</i>"}
+        B1 -->|"mid-range phone: 2.4 ms"| B2["<b>keeps the blur</b>"]
+        B1 -->|"terminal: about 7 ms,<br/>an upper bound"| B3["<b>solid</b>"]
+    end
+
+    style FIRST fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style SECOND fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style A2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style A3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style B2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 The general lesson is in the rule's shape, not its number. A fallback that removes feature X
 should be triggered by the cost of X, measured after warm-up. A trigger based on the total

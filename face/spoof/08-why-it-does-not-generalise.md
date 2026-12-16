@@ -33,6 +33,19 @@ Those operations *alter exactly the micro-texture statistics* (file 03 §3.2) th
 model relies on. Two phones photographing the same printed photo produce genuinely
 different texture signatures.
 
+```mermaid
+flowchart LR
+    PP["the same printed photo"] --> ISPA["phone A's image signal processor<br/>denoising, sharpening, tone mapping,<br/>often face-aware beautification"]
+    PP --> ISPB["phone B's image signal processor<br/><i>its own sharpening<br/>and noise profile</i>"]
+    ISPA --> TA["texture signature A"]
+    ISPB --> TB["texture signature B"]
+    TA --> MOD["<b>a model relying on micro-texture</b><br/>trained on a few lab devices"]
+    TB --> MOD
+    MOD -.-> SH["the processing altered exactly<br/>the statistics it relies on —<br/>the biggest single contributor"]
+
+    style MOD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 **Compression** is worth flagging separately: JPEG artefacts are periodic, and periodic
 artefacts are what the frequency cue (file 03 §3.3) keys on. Heavy compression can mask
 moiré, or manufacture something that resembles it.

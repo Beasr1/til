@@ -118,9 +118,11 @@ sequenceDiagram
     H-->>T: host cryptogram
     T->>C: EXTERNAL AUTHENTICATE (host cryptogram)
     Note over C: card checks it with its own key
+    rect rgba(149, 213, 178, 0.18)
     C-->>T: its own cryptogram
     T->>H: verify the card's cryptogram
     H-->>T: valid → the card holds the key
+    end
     Note over T,C: session keys follow — secure messaging from here
 ```
 
@@ -135,8 +137,10 @@ sequenceDiagram
     T->>C: SELECT the application holding the key
     T->>C: VERIFY (PIN)
     Note over C: unlocks use of the private key
+    rect rgba(149, 213, 178, 0.18)
     T->>C: INTERNAL AUTHENTICATE (your random challenge)
     C-->>T: signature over the challenge
+    end
     T->>C: READ the certificate
     C-->>T: certificate with the matching public key
     Note over T: verify the signature, then chain the certificate to a trust anchor
@@ -243,6 +247,10 @@ flowchart TD
     B -->|"6D00 / 6E00"| C["INTERNAL AUTHENTICATE<br/>(try the proprietary class too)"]
     C -->|"6982"| P["<b>asymmetric available</b><br/>needs a credential —<br/>not necessarily a PIN"]
     C -->|"6D00 / 6E00"| N["neither on this interface —<br/>an external module may be required"]
+
+    style S fill:#264653,stroke:#8ecae6,color:#fff
+    style P fill:#4a2545,stroke:#e0aaff,color:#fff
+    style N fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 Nothing in that diagram presents a credential, so the whole of it is free to run on an
@@ -338,6 +346,25 @@ commands. A contactless card is powered by the reader's field, and the reader ke
 whether it is still there. Whether a given presence check disturbs what the card is holding
 depends on how the reader does it, and I haven't found a standard that says.
 
+```mermaid
+sequenceDiagram
+    participant T as terminal
+    participant C as card
+    participant H as remote key service
+    T->>C: SELECT, security environment
+    C-->>T: 90 00
+    T->>C: GET CHALLENGE
+    C-->>T: 8 random bytes
+    rect rgba(255, 143, 163, 0.18)
+    T->>H: cryptogram over the challenge
+    Note over T,H: a network round trip once deployed
+    Note over C: meanwhile — a reset, a deselect or leaving the field destroys the pending challenge
+    H-->>T: host cryptogram
+    end
+    T->>C: EXTERNAL AUTHENTICATE
+    C-->>T: 69 85, or a 6D-class word — the card checked nothing
+```
+
 ### What it looks like
 
 The failure has a recognisable shape:
@@ -357,6 +384,22 @@ The failure has a recognisable shape:
 > AUTHENTICATE` into "not genuine" will call genuine cards clones, and do it only over
 > contactless, where it's hardest to spot. This is the "which direction proves what"
 > question from earlier, failing the other way.
+
+The answers `EXTERNAL AUTHENTICATE` can give, from this section and the two before it:
+
+```mermaid
+flowchart TD
+    EA{"EXTERNAL AUTHENTICATE —<br/>what came back?"}
+    EA -->|"90 00"| ACC["the card <b>accepted the terminal</b><br/><i>a clone can answer this too —<br/>verify the card's own cryptogram</i>"]
+    EA -->|"a 'wrong length' status"| LEN["<b>wrong envelope</b>: cipher or structure<br/>no key tested, no counter moved"]
+    EA -->|"63 00 / 63 CX"| KEY["<b>checked and rejected</b><br/>evidence about the key —<br/>costs an attempt"]
+    EA -->|"69 85 / 6D-class"| STATE["<b>the card checked nothing</b><br/>no live challenge, or the application<br/>is no longer selected"]
+    STATE -.-> NG["reporting this as 'not genuine'<br/>calls genuine cards clones"]
+
+    style ACC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style KEY fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### Finding out how long you've got
 
@@ -469,6 +512,22 @@ When it still doesn't fit, or the card won't tolerate a keep-alive:
 | Change how the reader treats an idle card: update its firmware, or use a presence-check setting where one is exposed | In the case behind this section, a firmware update was the real fix. Reader-specific, and it reaches readers already in the field only as fast as they get updated. Android exposes a setting; many readers document nothing |
 | Use the contact interface | The holder has to insert the card rather than tap it |
 | Compute the cryptogram in the terminal | Removes the round trip by putting the card's key in the terminal, which is exactly what the key service exists to prevent. The master key in the HSM is the anchor (see the two flows above); a copy outside it isn't |
+
+How the three measurements pick among those:
+
+```mermaid
+flowchart TD
+    M1{"does the network floor plus the<br/>service's own work fit inside<br/>the challenge's lifetime?"}
+    M1 -->|yes| MOVE["<b>move everything that doesn't need<br/>the challenge before GET CHALLENGE</b><br/>only the cryptogram stays in the window"]
+    M1 -->|"no — no reshuffling fixes it"| M3{"third measurement:<br/>does the card survive the pause<br/>with a command every so often?"}
+    M3 -->|"yes — the idle link cost the state"| IDLE["<b>keep the link busy</b>, or change how<br/>the reader treats an idle card<br/><i>test each card, each reader firmware</i>"]
+    M3 -->|no| LONG["shorten the path to the key service,<br/>or use the contact interface"]
+    LONG -.-> TERM["computing the cryptogram in the terminal<br/>puts the card's key outside the HSM —<br/>what the key service exists to prevent"]
+
+    style MOVE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style IDLE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TERM fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Testing with the key holder on the same machine measures the protocol with its clock stopped,
 and testing over a fast office link nearly does. The round trip that breaks it in the field may

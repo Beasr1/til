@@ -58,6 +58,18 @@ rarely noticeable, but even a few hundred milliseconds can make people feel that
 unresponsive" (same page). The ANR is the point where Android offers to kill your app; users
 have given up long before.
 
+```
+  the frame and main-thread numbers above, on one clock
+
+     16.7 ms ┤ one frame at 60 Hz: miss it and the previous frame is shown again
+     33.3 ms ┤ one frame at 30 fps
+      100 ms ┤ Apple: a delay shorter than this is "rarely noticeable"
+      250 ms ┤ Apple's tools start reporting a hang
+      700 ms ┤ Android: a frozen frame
+         5 s ┤ Android: an ANR, the point where it offers to kill your app
+             ▼ users have given up long before
+```
+
 **Memory.** No fixed number, which makes it harder. The OS decides from the device's total
 memory and what else is running ([file 08](08-memory.md)).
 
@@ -115,6 +127,31 @@ breakdown.
 4. Change one thing.
 5. Measure again, on the same device, under the same conditions, and check the other four
    qualities didn't get worse.
+
+```mermaid
+flowchart TD
+    Q["<b>1. Pick the quality and the device</b><br/><i>camera preview smoothness on the<br/>2019 mid-range phone</i>"]
+    M["<b>2. Measure it there</b><br/>as a distribution, under stated conditions"]
+    B{"<b>3. Find the bound</b>"}
+    CPU["CPU-bound"]
+    GPU["GPU-bound"]
+    WAIT["waiting"]
+    BLK["blocked in the system"]
+    C["<b>4. Change one thing</b>"]
+    R["<b>5. Measure again</b><br/>same device, same conditions"]
+    Q --> M --> B
+    B --> CPU --> C
+    B --> GPU --> C
+    B --> WAIT --> C
+    B --> BLK --> C
+    C --> R
+    R -.-> B
+    R -.-> O["check the other four qualities<br/>didn't get worse"]
+    M -.-> L["not on the laptop:<br/>its numbers don't say which<br/>design wins on the phone"]
+
+    style M fill:#1b4332,stroke:#95d5b2,color:#fff
+    style O fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Check yourself
 

@@ -59,6 +59,21 @@ Index build failed: ... :: caused by :: E11000 duplicate key error collection: l
 index: nid_global dup key: { nid: "A" }
 ```
 
+```
+  a unique index build on a busy collection, in time order ─────────────────────►
+
+  ┌──────────┬───────────────────────────────────────────┬───────────────┬──────────┐
+  │ start    │ scan the collection, build keys           │ drain the     │ commit   │
+  │ X, brief │ IX, yielded periodically                  │ side writes   │ X, brief │
+  │          │ reads and writes proceed                  │ S             │          │
+  │          │ writes made meanwhile: recorded on the    │ writes wait   │          │
+  │          │ side, not checked against the new index   │               │          │
+  └──────────┴───────────────────────────────────────────┴───────────────┴──────────┘
+                              ▲                                               ▲
+                      a writer adds a duplicate:      at the end of the build, mongod
+                      accepted, nothing fails yet     finds it and terminates: E11000
+```
+
 ### On a replica set the build runs everywhere
 
 The primary starts the build and every data-bearing member builds at the same time. The
@@ -118,6 +133,22 @@ the database and the code disagree.
 > which sounds safe. Read it as "**drop** whatever the code doesn't mention, then **try** to
 > build the rest". The drop always succeeds; the build can fail. Any process that might run
 > half of that operation is a process that can remove a constraint.
+
+The red path is this chapter's opening problem:
+
+```mermaid
+flowchart TD
+    BOOT["a process boots<br/><i>one of N, during a rolling deploy</i>"] --> SYNC["Model.syncIndexes()"]
+    SYNC --> DROP["<b>drop</b> every index the<br/>schema doesn't declare<br/><i>always succeeds</i>"]
+    DROP --> BUILD["<b>try</b> to build the declared ones"]
+    BUILD --> Q{"build succeeds?"}
+    Q -->|yes| FINE["database matches the code"]
+    Q -->|"no: existing data<br/>violates it"| LOG["a log line in one of N processes<br/>the service carries on serving"]
+    LOG --> GONE["<b>old index dropped,<br/>new one never built</b><br/>no constraint, and nothing says so"]
+
+    style DROP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style GONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Tightening a constraint without a gap
 
@@ -208,6 +239,23 @@ ESR, it walked the tenant's keys newest first, checked `total` on each key witho
 and stopped after ten matches. The trade flips when the range matches very few documents:
 then reading those few and sorting them is cheaper than walking the sort order hoping to meet
 them.
+
+```mermaid
+flowchart LR
+    subgraph ERS["{ tenant, total, createdAt }: ERS"]
+        direction TB
+        E1["IXSCAN: every key<br/>in the range total &gt; 400<br/><i>keys 200</i>"] --> E2["<b>SORT</b> in memory<br/>by createdAt"] --> E3["FETCH 10"]
+    end
+    subgraph ESR["{ tenant, createdAt, total }: ESR"]
+        direction TB
+        S1["IXSCAN: the tenant's keys,<br/>newest first, checking total<br/>on each key without fetching"] --> S2["<b>stop after ten matches</b><br/><i>keys 30</i>"] --> S3["FETCH 10, LIMIT"]
+    end
+    ERS -.-> FLIP["the trade flips when the range<br/>matches very few documents"]
+
+    style E2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FLIP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Keep connection strings out of logs
 

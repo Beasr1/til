@@ -42,6 +42,32 @@ A **scope** is any condition that must hold for every result whatever else the q
 tenant, owner, soft-delete flag, visibility. The rule is simple and absolute: **scopes are
 top-level conditions, never inside an `$or`, `$nor` or user-supplied sub-filter.**
 
+```mermaid
+flowchart LR
+    subgraph MEANT["meant: the scope at the top level"]
+        direction TB
+        A1(["implicit AND"]) --> T1["tenant: t1"]
+        A1 --> D1["deleted: false"]
+        A1 --> O1(["$or"])
+        O1 --> P1["passport: p"]
+        O1 --> C1["idCard: c"]
+    end
+    subgraph WROTE["wrote: the scope inside the $or"]
+        direction TB
+        A2(["implicit AND"]) --> D2["deleted: false"]
+        A2 --> O2(["$or"])
+        O2 --> P2["passport: p"]
+        O2 --> C2["idCard: c"]
+        O2 --> T2["tenant: t1"]
+    end
+    MEANT -.->|"identifiers match nobody"| R1["[ ]"]
+    WROTE -.->|"identifiers match nobody"| R2["<b>both t1 people</b><br/>findOne: whichever<br/>the plan meets first"]
+
+    style T1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style T2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 Two ways it goes wrong in practice:
 
 - **Building the `$or` by pushing conditions into an array.** A helper collects "the
@@ -102,6 +128,18 @@ The defences, in order of strength:
 | **`$eq` around every user value** | An operator object being read as an operator | Cheap; also a string starting with `$` is just a string under `$eq` |
 | **Never pass request objects as filters, updates or sort specs** | Whole-document injection, including in updates (`$set` of fields the user shouldn't touch) | Copy named fields into a filter you build |
 | **Allow-list field names** | User-chosen sort or projection fields reaching internal fields | |
+
+```mermaid
+flowchart TD
+    IN["request body<br/>email: { $ne: null }"] --> TY{"type enforced<br/>at the boundary?"}
+    TY -->|"yes: a string expected"| REJ["<b>refused</b><br/>an object where a<br/>string was expected"]
+    TY -->|no| EQ{"value wrapped<br/>in $eq?"}
+    EQ -->|yes| LIT["compared literally<br/>against the object:<br/>matches none"]
+    EQ -->|"no: passed raw"| OP["read as an <b>operator</b><br/><b>matches anything</b>"]
+
+    style REJ fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 > ⚠️ **Blocking characters is not a defence.** A sanitiser that rejects any input containing
 > `.` or `$` breaks ordinary data (emails, decimals, names like "St. John", URLs) and still

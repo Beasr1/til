@@ -27,6 +27,23 @@ So once a topic branch's commits `A` and `B` are in main's ancestry, the merge b
 later merge of that branch sits at `B` or after it. `A` and `B` are behind it, and git never
 looks at them again.
 
+```mermaid
+flowchart TD
+    BASE["<b>merge base</b><br/>the most recent commit<br/>both sides have"]
+    MINE["yours"]
+    THEIRS["theirs"]
+    BASE --> D1["what yours changed<br/>since the base"]
+    MINE --> D1
+    BASE --> D2["what theirs changed<br/>since the base"]
+    THEIRS --> D2
+    D1 --> RES["<b>three-way merge</b><br/>both sets of changes combined"]
+    D2 --> RES
+    BASE -.-> PAST["anything at or before the base<br/>counts as <b>already dealt with</b>"]
+
+    style RES fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PAST fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 9.2 What a revert records
 
 `git revert X` makes a **new, ordinary commit** whose change is the inverse of `X`'s. It
@@ -80,6 +97,22 @@ Had nobody added `C`, the second merge would have had nothing to do at all. Pro 
 ```sh
 $ git merge topic
 Already up-to-date.
+```
+
+The same graph, as the three-way merge at `M2` sees it:
+
+```mermaid
+flowchart TD
+    B["<b>merge base: B</b><br/>in both histories"]
+    B --> T["topic since B:<br/><b>only C</b>, the fix"]
+    B --> MN["main since B: among other things<br/><b>W</b>, which deleted<br/>A's and B's work"]
+    T --> M2["<b>M2</b><br/>git applies both"]
+    MN --> M2
+    M2 --> RES["<b>C's fix, and none of<br/>the feature C was fixing</b>"]
+    T -.-> NOC["no C at all → nothing to do:<br/>'Already up-to-date.'"]
+
+    style MN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style RES fill:#6a1b1b,stroke:#ff8fa3,color:#fff
 ```
 
 > **Teacher's aside.** People read "Revert" as *unmerge*. There's no such operation. A merge
@@ -139,6 +172,23 @@ git cherry-pick <feature commits, oldest first>   # only the feature's commits, 
 ```
 
 Then close the old merge request and say why in the new one.
+
+```mermaid
+flowchart TD
+    Q1{"was the reverted merge a<br/><b>wrong-direction</b> merge?"}
+    Q1 -->|yes| RC["<b>recreate the branch</b><br/>branch from the right base,<br/>cherry-pick only the feature's commits"]
+    Q1 -.->|"yes, but revert W"| BAD["brings back the whole<br/>integration branch"]
+    Q1 -->|no| Q2{"re-land the original<br/>commits, or fresh ones?"}
+    Q2 -->|"the originals"| RR["<b>revert the revert</b><br/>git revert W"]
+    RR -->|"<b>then</b>"| MRG["merge the branch as usual"]
+    RR -.->|"merge first instead"| TRAP["lands C without the<br/>feature — exactly §9.3"]
+    Q2 -->|"fresh commits"| FC["git rebase --no-ff &lt;base&gt;<br/>or cherry-pick onto a new branch,<br/>then merge"]
+    FC -.-> WHY["new commits aren't ancestors of<br/>anything on main: the merge base<br/>falls back to where the branch started"]
+
+    style RC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style TRAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 > ⚠️ A revert of the revert re-applies *exactly* what `W` removed, no more and no less. If
 > the original merge carried something you still don't want, reverting `W` brings that back
@@ -238,6 +288,26 @@ older point on the same line, there's nothing to resolve.
 | Hiding unfinished work | comment it out on one branch | a runtime flag, off where it isn't ready |
 | Withdrawing a feature | revert it on each branch (and meet §9.3 later) | turn the flag off |
 | "Is staging the same as production?" | `git diff staging production`, and investigate | yes, if they run the same commit |
+
+```mermaid
+flowchart LR
+    subgraph ENV["branch per environment"]
+        direction TB
+        F1["a feature"] -->|merge| D1["dev"]
+        F1 -->|"merge, separately"| S1["staging"]
+        F1 -->|"merge, separately"| P1["production"]
+        P1 -.-> R1["<b>the same conflict, resolved by hand<br/>on each branch</b> — sooner or later<br/>one resolution picks the stale side"]
+    end
+    subgraph TRUNK["one trunk"]
+        direction TB
+        C2["one commit on trunk"] --> S2["deployed to staging"]
+        S2 -->|"the same commit,<br/>deployed further"| P2["deployed to production"]
+        P2 -.-> R2["<b>nothing to resolve</b><br/>environments differ<br/>by configuration only"]
+    end
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ### What replaces it
 

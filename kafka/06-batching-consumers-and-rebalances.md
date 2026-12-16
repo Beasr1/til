@@ -59,6 +59,23 @@ been polled when autocommitting (the dirty offsets), rather than committing what
 previously been polled". So it protects you from losing the latest poll, and nothing older.
 With a buffer spanning many polls, the older ones are exactly what's at risk.
 
+```mermaid
+sequenceDiagram
+    participant L as Your loop and its buffer
+    participant AC as Autocommit, every 5s
+    participant K as Kafka
+    L->>K: poll
+    K-->>L: records, into the buffer
+    L->>K: poll
+    K-->>L: more records, into the buffer
+    Note over L: batch threshold not reached,<br/>nothing processed
+    AC->>K: commit what was previously polled
+    rect rgba(255, 143, 163, 0.18)
+    Note over L: the process dies with a full buffer
+    Note over K: a replacement starts after the committed offset:<br/>those buffered records are never processed
+    end
+```
+
 Measured: 100 records produced; a consumer polls for 12 seconds, buffers everything,
 processes nothing (its batch threshold is never reached), then stops without closing:
 
@@ -93,6 +110,23 @@ for manual committers:
 > If you are committing offsets manually (have disabled autocommitting), it is highly
 > recommended to do a proper blocking commit in OnPartitionsRevoked.
 
+```mermaid
+sequenceDiagram
+    participant A as Member A
+    participant K as Kafka
+    participant B as Member B
+    A->>K: commit offset 4
+    Note over A: processes on, to 30
+    Note over A,B: rebalance: the partition moves to B,<br/>with no commit at revocation
+    K->>B: partition assigned, committed offset 4
+    rect rgba(255, 143, 163, 0.18)
+    Note over B: reprocesses 4–29
+    A->>K: A commits, for a partition it no longer owns
+    Note over K,B: A can rewind B's commit
+    end
+    Note over A,B: for manual committers: a blocking commit in OnPartitionsRevoked
+```
+
 Your options, and what each costs:
 
 | Approach | What happens at a rebalance | Cost |
@@ -113,6 +147,26 @@ follow-up rebalance, and sticky assignment keeps the rest where they were. In fr
 Cooperative rebalancing shortens pauses during scaling and rolling deploys. It doesn't change
 the commit rules above, and it doesn't mean "no duplicates": a partition that does move still
 moves with whatever you'd polled but not committed.
+
+```mermaid
+flowchart LR
+    subgraph EAG["eager"]
+        direction TB
+        E1["rebalance starts:<br/><b>every</b> member gives up<br/><b>all</b> its partitions"] --> E2["assignment back<br/>at the end"]
+        E2 --> E3["stop-the-world pause<br/>for the whole group"]
+    end
+    subgraph COOP["incremental cooperative, KIP-429"]
+        direction TB
+        C1["only the partitions that move<br/>are revoked, in a<br/>follow-up rebalance"] --> C2["sticky assignment<br/>keeps the rest<br/>where they were"]
+        C2 --> C3["shorter pauses during scaling<br/>and rolling deploys"]
+    end
+    EAG -.-> SAME["<b>either way:</b> the commit rules are unchanged,<br/>and a partition that moves still moves<br/>with whatever you'd polled but not committed"]
+    COOP -.-> SAME
+
+    style E3 fill:#264653,stroke:#8ecae6,color:#fff
+    style C3 fill:#4a2545,stroke:#e0aaff,color:#fff
+    style SAME fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** A common justification for switching balancers reads: "with eager
 > rebalancing, our long batch blocks the rebalance until it finishes, the coordinator times us

@@ -115,6 +115,26 @@ This matters more than it sounds because the wait to enter the bootloader can be
 and must be honoured; the same cancel arriving forty milliseconds later must not be. Check
 for it immediately before committing, not only when the operation began.
 
+```mermaid
+flowchart TD
+    V["1 · validate the new image"] --> B["2 · back up: upload, save,<br/><b>re-validate what you saved</b>"]
+    B --> C{"<b>3 · commit point</b><br/>cancel requested?<br/><i>checked immediately before</i>"}
+    C -->|yes| STOP["stop: nothing has been touched"]
+    C -->|no| W["4 · erase + write<br/><b>the dangerous window</b>"]
+    W --> VR["5 · verify: upload the written<br/>range, compare byte for byte"]
+    VR --> HC["6 · check the device<br/>does its actual job"]
+    HC --> DONE(["success"])
+    W -.->|fails| RB["7 · roll back:<br/>write the backup image back"]
+    VR -.->|fails| RB
+    HC -.->|fails| RB
+    RB -.->|"also fails"| ERR["report the <b>original</b> error"]
+    W -.-> NC["no cancel from here: runs to completion,<br/>reports success, rolled back, or failed"]
+
+    style C fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style W fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style STOP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ### Verify by reading back, not by reading a status word
 
 Chapter 4 supplied the reason: at least one widely deployed bootloader returns a clean
@@ -166,6 +186,26 @@ they were recovering from.
 > it back is to copy the old state somewhere else first. Everything else here (validate
 > before you erase, verify by reading, roll back on failure) is downstream of that one
 > question: *where is the last copy of the working system, and when does it stop existing?*
+
+```mermaid
+flowchart LR
+    subgraph DB["dual-bank: the old state survives to the very end"]
+        direction TB
+        D1["write v2 into bank B"] --> D2["read B back, verify"]
+        D2 --> D3["<b>flip the boot pointer</b><br/>one small atomic write"]
+        D3 --> D4["reset into v2"]
+    end
+    subgraph SB["single-bank: the old state is gone at the very beginning"]
+        direction TB
+        S0["upload a copy of v1 to the host<br/><i>the only way to buy any of it back</i>"] --> S1["<b>erase v1</b>"]
+        S1 --> S2["nothing runnable:<br/>the dangerous window"]
+        S2 --> S3["write v2"]
+    end
+
+    style D3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style S1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style S2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## The cost of the single-bank design
 

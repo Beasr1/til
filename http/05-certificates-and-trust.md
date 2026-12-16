@@ -15,6 +15,14 @@ Certificates are the part that answers *whom*. Everything in this chapter exists
 to turn "I have a private channel to someone" into "I have a private channel to
 the host I asked for".
 
+```mermaid
+flowchart LR
+    YOU["you<br/><i>asked for example.com</i>"] <-->|"key exchange:<br/>perfectly private,<br/>perfectly unbreakable"| MID["<b>whoever intercepted<br/>the connection</b>"]
+    MID -.-> N["encryption gave you secrecy<br/>with <i>somebody</i> — it says nothing<br/>about <b>whom</b>"]
+
+    style MID fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## The intuition: why a signature and not a directory
 
 Suppose you want to be sure a public key belongs to `example.com`. The obvious
@@ -150,6 +158,20 @@ That bottom-up arrangement is the whole point: **validation terminates at
 something you possessed before the connection started.** If it didn't, an
 attacker could simply send a chain ending in a root they invented.
 
+```mermaid
+flowchart TD
+    L["start: the certificate for example.com<br/><i>sent by the server</i>"] --> W["who signed this certificate?"]
+    W --> R{"is that signer a root<br/>in my <b>local store</b>?"}
+    R -->|yes| OK["<b>trusted</b><br/>the chain ends at something I had<br/>before the connection started"]
+    R -->|no| I{"did the server send that signer<br/>as an intermediate?"}
+    I -->|"yes — step up to it"| W
+    I -->|no| BAD["<b>signed by unknown authority</b>"]
+    BAD -.-> N["a chain ending in a root the attacker<br/>invented stops here as well:<br/>that root isn't in your store"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## Where "a root you already trust" lives
 
 Here is the part that is pure convention and almost never written down: the set of
@@ -218,6 +240,20 @@ traffic. It surfaces only on the first outbound TLS connection, which in a servi
 that mostly talks to its neighbours over plain HTTP inside a trusted network might
 be months after the image was built — and will look, convincingly, like a problem
 with whatever host it finally tried to reach.
+
+```mermaid
+flowchart TD
+    S["the TLS library needs roots"] --> P["try each hardcoded path in turn:<br/>/etc/ssl/certs/ca-certificates.crt,<br/>/etc/pki/tls/certs/ca-bundle.crt, …"]
+    P --> Q{"does any of them exist?"}
+    Q -->|"yes — use the first"| OK["roots loaded:<br/>chains can end somewhere"]
+    Q -->|"no — an empty image"| Z["<b>zero roots</b><br/>every certificate on earth:<br/>signed by unknown authority"]
+    Z -.-> D["no error at build time, at startup,<br/>or on plaintext and inbound traffic —<br/>only on the <b>first outbound TLS call</b>"]
+    Z -.-> FIX["COPY the bundle in from a build<br/>stage that has it"]
+
+    style Z fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style D fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Private authorities
 

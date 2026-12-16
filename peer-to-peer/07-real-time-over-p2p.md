@@ -36,6 +36,25 @@ And moving between them:
 > On a peer-to-peer connection, "unreliable" is a property of the *current path*,
 > and the current path can change while you're mid-call.
 
+```mermaid
+flowchart LR
+    subgraph DIR["direct UDP"]
+        direction TB
+        A1["datagram 1 lost"] --> A2["gone: QUIC doesn't retransmit it"]
+        A2 --> A3["<b>2 and 3 are not held back</b>"]
+    end
+    subgraph REL["relay over TCP: iroh's relay, DERP"]
+        direction TB
+        B1["datagram 1 lost on the relay leg"] --> B2["TCP retransmits it"]
+        B2 --> B3["2 and 3 wait behind it"]
+        B3 --> B4["<b>a stall, then 1, 2 and 3<br/>arrive late, in order</b>"]
+    end
+    B4 -.-> HOL["head-of-line blocking:<br/>what you chose datagrams to avoid"]
+
+    style A3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style B4 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 7.2 Size: the smallest path wins
 
 A QUIC datagram "cannot be fragmented" (RFC 9221 §5): it must fit in one packet

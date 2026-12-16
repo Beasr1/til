@@ -62,6 +62,18 @@ Before writing code, answer: when a user says "8 March", whose 8 March?
 There's no universally right answer; there's a wrong one, which is "whatever zone the code
 happens to run in". The bugs in §4.1 all let the runtime decide.
 
+```mermaid
+flowchart TD
+    PICK["the user picks <b>8 March to 10 March</b><br/><i>a calendar label, not an instant</i>"] --> Q{"which zone defines the day?"}
+    Q -->|"whatever zone the code<br/>happens to run in"| LOC["the picker: start and end of<br/>those local days, in Tokyo (UTC+9)"]
+    LOC --> ISO[".toISOString()<br/>2026-03-07T15:00:00Z to<br/>2026-03-10T14:59:59.999Z"]
+    ISO --> OFF["<b>a server counting days in UTC:</b><br/>nine hours of the 7th in,<br/>nine hours of the 10th out"]
+    Q -->|"decided first: UTC, the user's,<br/>or the business's"| BUILD["build each day's bounds<br/>from year, month and day,<br/>in that zone (§4.4)"]
+
+    style OFF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BUILD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 4.4 Build day boundaries from year, month and day
 
 Once you know the zone, a day is the **half-open** interval from the first instant of that day
@@ -111,6 +123,19 @@ func dayBounds(y int, m time.Month, d int, zone string) (start, end time.Time, e
 
 I ran it with Go 1.24: New York, 8 March gives `[05:00Z, 04:00Z next day)`, 23 hours; Santiago,
 6 September gives `[01:00 −03, 00:00 −03 next day)`, 23 hours, matching Temporal.
+
+```
+ America/New_York, 8 March 2026: the clocks move forward, so the day is 23 hours long
+
+   [start, nextStart)   05:00Z ├───────────── 23 h ─────────────┤ 04:00Z, 9 March
+   start + 24 h         05:00Z ├────────────── 24 h ──────────────┼─▶ past the end of the day
+
+ America/Santiago, 6 September 2026: the clocks change at midnight
+
+   local midnight       doesn't exist; Temporal says the day starts at 01:00
+   [start, nextStart)   01:00 −03 ├─────────── 23 h ───────────┤ 00:00 −03, 7 September
+   Go's time.Date       asked for midnight ─▶ 23:00 on 5 September   ✗  (startOfDay corrects it)
+```
 
 <details><summary>Rust</summary>
 
@@ -227,6 +252,16 @@ instants.
 > It doesn't. A `Date` is a number of milliseconds. Any arithmetic on that number moves you to a
 > different moment in history. Zones belong to *formatting* (instant → text) and to *building*
 > (calendar parts + zone → instant), never to the stored number.
+
+```mermaid
+flowchart LR
+    PARTS["calendar parts<br/><i>year, month, day</i>"] -->|"building:<br/>parts + zone"| INST[("<b>an instant</b><br/>a number of milliseconds<br/><i>no zone stored</i>")]
+    INST -->|"formatting:<br/>instant + zone"| TXT["text on screen<br/><i>Intl.DateTimeFormat, timeZone</i>"]
+    INST -.->|"arithmetic on the number<br/>to 'change its zone'"| OTHER["<b>a different instant</b><br/>a different moment in history"]
+
+    style INST fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OTHER fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 4.6 A `Date` is mutable — and React won't notice
 

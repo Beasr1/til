@@ -44,6 +44,23 @@ simply an issuer string. Do not build logic on them without the issuer's documen
 
 **`TCK`** — a checksum, present when any protocol other than T=0 is indicated.
 
+The same layout in arrival order, where every byte after `T0` is present only if an earlier
+byte says so:
+
+```
+TS      the initial character: 3B direct, 3F inverse
+T0      ├─ high nibble ──▶ which of TA1 TB1 TC1 TD1 follow
+        └─ low nibble  ──▶ how many historical bytes ────────────────────┐
+TA1     ┐                                                                │
+TB1     │  clock rate conversion, programming voltage, extra guard time  │
+TC1     ┘                                                                │
+TD1     ├─ low nibble  ──▶ a transmission protocol the card supports     │
+        └─ high nibble ──▶ which of TA2 TB2 TC2 TD2 follow               │
+TA2 …   a further round of interface bytes, if TD1 said so               │
+historical bytes   up to fifteen, meaning largely up to the issuer ◀─────┘
+TCK     checksum: present when a protocol other than T=0 is indicated
+```
+
 ## Reading two real ATRs
 
 A card with no `TD1`:
@@ -159,6 +176,19 @@ different issuers and different data can have byte-identical ATRs.
 > you how to *talk* to it, and that's all it was ever designed to do. Treating it as an
 > identity is the single most common design error in card software, and it fails silently —
 > you get a confident wrong answer rather than an error.
+
+```mermaid
+flowchart LR
+    Q["what card is this?"] --> ATR["read the ATR"]
+    ATR --> TBL[("a lookup table<br/><i>someone maintained by hand</i>")]
+    TBL -->|"ATR not listed"| UNK["<b>unidentifiable</b><br/>even if it works perfectly"]
+    TBL -->|"ATR listed"| WRONG["<b>whatever the table says</b><br/>a confident wrong answer when the table<br/>is wrong, or the ATR is shared"]
+    Q --> ASK["<b>ask the card</b><br/>select its applications, read its<br/>capability data objects,<br/>look at what files exist"]
+
+    style WRONG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style UNK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style ASK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## One card model, five ATRs
 

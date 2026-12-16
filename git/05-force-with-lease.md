@@ -81,6 +81,33 @@ Sequence: colleague pushes → your editor auto-fetches → `origin/branch` now 
 their commit → your lease is against *their* commit → the compare-and-swap succeeds →
 their work is gone. The safety net checked the thing that had already been updated.
 
+```mermaid
+sequenceDiagram
+    participant C as Colleague
+    participant S as Server
+    participant I as Your IDE
+    participant Y as You
+
+    Note over Y: origin/feat/env-gate = a61be947 — your lease
+    C->>S: push — the branch moves off a61be947
+    alt nothing fetched behind your back
+        rect rgba(149, 213, 178, 0.18)
+        Y->>S: --force-with-lease, expecting a61be947
+        S-->>Y: rejected — the branch has moved
+        Note over C,Y: their commit survives
+        end
+    else your IDE auto-fetches first
+        rect rgba(255, 143, 163, 0.18)
+        I->>S: fetch
+        S-->>I: the branch is at their commit
+        Note over I,Y: origin/feat/env-gate now = their commit<br/>the lease is renewed on work you never read
+        Y->>S: --force-with-lease, expecting their commit
+        S-->>Y: accepted — the compare-and-swap succeeds
+        Note over C,Y: their work is gone
+        end
+    end
+```
+
 Two ways to close it:
 
 **Name the value explicitly.** Then the lease is a number you chose, not a ref that moves:
@@ -98,6 +125,26 @@ git push --force-with-lease --force-if-includes origin feat/env-gate
 ```
 
 That is the strongest of the three and the one to reach for by default on a shared branch.
+
+What each form checks before it overwrites:
+
+```mermaid
+flowchart TD
+    P["a forced push"] --> F{"which flag?"}
+    F -->|"--force"| OVR1["<b>overwrite, no check</b><br/>'make the remote match me,<br/>whatever is there'"]
+    F -->|"--force-with-lease"| L{"is the remote branch still at<br/>the leased value?<br/><i>origin/branch — or the SHA you named</i>"}
+    L -->|no| REJ["<b>rejected</b><br/>nothing overwritten"]
+    L -->|yes| FI{"--force-if-includes<br/>given too?"}
+    FI -->|no| OVR2["overwrite"]
+    FI -->|yes| INC{"is that remote tip reachable<br/>from your local history?"}
+    INC -->|"no — fetched,<br/>never integrated"| REJ
+    INC -->|yes| OVR2
+    L -.-> AF["plain lease + auto-fetch:<br/>origin/branch was renewed, so this<br/>passes on work you never saw"]
+
+    style OVR1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style AF fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style INC fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 5.5 What no flag protects against
 

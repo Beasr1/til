@@ -115,6 +115,26 @@ get a share: `-groups '*X25519MLKEM768:*X25519'`):
 
 One round trip again. The extra X25519 share cost 36 bytes (0x598 − 0x574).
 
+```mermaid
+sequenceDiagram
+    participant C as Client (prefers X25519MLKEM768)
+    participant S as Server (X25519 only)
+    rect rgba(255, 143, 163, 0.18)
+    Note over C,S: a share for the first group only
+    C->>S: ClientHello, length 0574 — hybrid share
+    S->>C: HelloRetryRequest, length 0058 — key_share names X25519
+    C->>S: ClientHello, length 00d4 — X25519 share
+    S->>C: ServerHello, length 007a
+    Note over C,S: a whole extra round trip, and 1.4 KB sent for nothing
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over C,S: both shares in the first ClientHello
+    C->>S: ClientHello, length 0598 — hybrid share + X25519 share
+    S->>C: ServerHello, length 007a
+    Note over C,S: one round trip — the extra share cost 36 bytes
+    end
+```
+
 ## 8.5 Two shares, and the rule that seems to forbid it
 
 So the cheap way to stay fast against old servers is to send the hybrid share *and* a plain X25519
@@ -136,6 +156,23 @@ same algorithm to be reused in multiple KeyShareEntry records sent within the sa
 However, key_exchange values for different algorithms MUST be generated independently." Reusing
 across connections is still out: "Clients and Servers MUST NOT reuse a key share for multiple
 connections" (RFC 9846 §4.3.8).
+
+```
+ rustls's initial ClientHello, key_share extension
+
+ X25519MLKEM768   ┌────────────────────────────────────────┬──────────────┐
+                  │ ML-KEM-768 encapsulation key  1,184 B  │ X25519  32 B │
+                  └────────────────────────────────────────┴──────┬───────┘
+                                                                  │  the same bytes, reused:
+                                                                  │  no second X25519 key
+ X25519                                                    ┌──────▼───────┐
+                                                           │ X25519  32 B │
+                                                           └──────────────┘
+
+ same algorithm, same ClientHello        may be reused               RFC 9954 §3.2
+ different algorithms                    generated independently     RFC 9954 §3.2
+ the same share on another connection    never                       RFC 9846 §4.3.8
+```
 
 When two specs seem to disagree, check whether the later one deliberately amends the earlier one.
 This one does.

@@ -95,6 +95,21 @@ end the story.
 > and insists every later version match it. The question signing answers is "same author?",
 > never "good author?".
 
+```mermaid
+flowchart TD
+    IN["an APK arrives,<br/>claiming a package name"] --> V{"does the signature verify<br/>against the certificate it carries?"}
+    V -->|no| FAIL["fails verification"]
+    V -->|yes| Q{"is that package<br/>already installed?"}
+    Q -->|no| NEW["install it and <b>record which<br/>certificate signed it</b><br/><i>trust on first use</i>"]
+    Q -->|yes| SAME{"same key as the installed app,<br/>or a key in its v3 rotation lineage?"}
+    SAME -->|yes| UPD["accepted as an update"]
+    SAME -->|no| REJ["<b>rejected as an update</b><br/>won't install over the original"]
+    NEW -.-> SEP["a re-signed copy installed this way is a<br/><b>different app</b>: its own empty /data/data,<br/>no claim on the real one's signature permissions"]
+
+    style REJ fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SEP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 3.4 The tools: apksigner and zipalign
 
 Two official tools show up whenever signing does, and their *ordering* trips people up.
@@ -111,6 +126,15 @@ schemes verified ([developer.android.com/tools/apksigner](https://developer.andr
 > realigning bytes afterwards changes the file and *breaks the signature you just applied*.
 > The correct order is: build → zipalign → sign. Doing it backwards produces an APK that
 > fails verification, and it's a classic repackaging-pipeline mistake (file 07).
+
+```mermaid
+flowchart LR
+    B1["build"] --> Z1["zipalign"] --> S1["sign, v2+<br/><i>covers the whole file</i>"] --> OK["<b>verifies</b>"]
+    B2["build"] --> S2["sign, v2+"] --> Z2["zipalign<br/><i>realigns bytes the<br/>signature already covered</i>"] --> BAD["<b>fails verification</b>"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 3.5 The limit of what signing does
 

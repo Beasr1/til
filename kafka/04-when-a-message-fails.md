@@ -62,6 +62,23 @@ If per-key order matters (chapter 2), a retry topic breaks it: the retried "deta
 changed" can land after a newer "re-verified". So either retry in place, or make the
 consumer order-independent by comparing event timestamps, as chapter 2 describes.
 
+```mermaid
+sequenceDiagram
+    participant S as Kafka: source topic
+    participant C as Consumer
+    participant R as Kafka: …-retry topic
+    S->>C: 'details changed' (key A)
+    Note over C: transient error
+    C->>R: publish it to the retry topic
+    C->>S: commit the original
+    S->>C: the newer 're-verified' (key A)
+    Note over C: processed: nothing blocks the partition
+    rect rgba(255, 143, 163, 0.18)
+    R->>C: 'details changed', consumed after the delay
+    Note over C: lands after the newer 're-verified'<br/>per-key order is lost
+    end
+```
+
 ## What goes in a dead-letter message
 
 A dead-letter topic (**DLQ**) is only useful if someone can act on what's in it. The
@@ -84,6 +101,20 @@ Two cautions:
 - **A DLQ needs an owner and a replay path.** Without someone watching it and a tool that
   republishes a fixed message to the source topic, a DLQ is a write-only log of data you
   lost.
+
+```mermaid
+flowchart LR
+    SRC[("source topic")] --> CON["consumer"]
+    CON -->|"fails: DLQ write<br/>confirmed, then commit"| DLQ[("<b>dead-letter topic</b><br/><i>same access control and<br/>retention as the source,<br/>or stricter</i>")]
+    DLQ --> OWN["an owner watches it,<br/>triages from the fields"]
+    OWN --> FIX["the bug is fixed"]
+    FIX --> REP["a replay tool republishes<br/>the fixed message"]
+    REP --> SRC
+    DLQ -.->|"no owner,<br/>no replay path"| WO["<b>a write-only log<br/>of data you lost</b>"]
+
+    style REP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style WO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## A health check that writes to a real topic
 

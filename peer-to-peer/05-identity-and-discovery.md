@@ -137,6 +137,20 @@ Three things to notice:
 > iroh it means "not the peer you asked for". Don't let the log message send you
 > looking for a root store.
 
+```mermaid
+flowchart TD
+    IN["incoming connection"] --> HS{"TLS 1.3 handshake:<br/>does the client hold the private key<br/>for the key it presents?"}
+    HS -->|no| REJ["handshake fails"]
+    HS -->|yes| AUTH["<b>authenticated</b><br/>you know which key it is"]
+    AUTH -.-> ANY["any device on the internet can<br/>generate a key and get this far"]
+    AUTH --> Q{"does your accept loop check that key<br/>against an allow-list, a database<br/>or some capability?"}
+    Q -->|yes| OK["<b>authorised</b>"]
+    Q -->|no| ALL["<b>accepts everyone</b>, with perfect<br/>cryptographic certainty about who they are"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 5.4 Where the key comes from
 
 RFC 7250's warning, applied: a key proves "this is the holder of key K". It's
@@ -167,6 +181,18 @@ server could swap in its own fingerprint and sit in the middle.
 > fetch keys from your own authenticated API, show users a short fingerprint to
 > compare. A key pasted from an unauthenticated web form is a certificate signed
 > by nobody.
+
+```mermaid
+flowchart LR
+    SRC["<b>whoever told you the key</b><br/>a QR code, a ticket, your own server,<br/>a coordination or signalling server"]
+    SRC -->|"key K"| YOU["you dial K"]
+    YOU -->|"over any path: relays, NATs,<br/>the café Wi-Fi"| PEER["the far end proves<br/>it holds K's private key"]
+    PEER -.-> PROV["<b>proven:</b> this is the holder of K<br/>nothing on the data path can impersonate it"]
+    SRC -.-> ASSUMED["<b>assumed:</b> K is Alice's<br/>true only if this source knew it was.<br/>The single point where an attacker can win"]
+
+    style PROV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ASSUMED fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 5.5 Discovery: from a key to an address
 
@@ -209,6 +235,23 @@ through the relay, and direct addresses are exchanged *inside* the encrypted
 connection afterwards ([file 06](06-iroh-end-to-end.md)). iroh's mDNS page makes
 the point: "Publishing IP addresses to a global address lookup is not required for
 iroh's hole punching."
+
+```mermaid
+sequenceDiagram
+    participant E as Endpoint<br/>(holds the secret key)
+    participant D as pkarr server + DNS<br/>dns.iroh.link by default
+    participant P as Peer looking it up
+    E->>D: HTTP PUT: a small DNS packet (home relay URL), signed with its key
+    P->>D: ordinary DNS query: _iroh.(z-base-32 key).dns.iroh.link TXT
+    D-->>P: TXT records: relay=URL, addr=IP:port
+    rect rgba(255, 143, 163, 0.18)
+    Note over D,P: plain DNS returns only the key=value strings, no signature:<br/>a spoofed answer can send you to the wrong relay or addresses
+    end
+    rect rgba(149, 213, 178, 0.18)
+    P->>E: connect through the home relay. TLS checks the key you dialled
+    Note over E,P: a wrong answer can make it slow or fail, never let anyone<br/>else pass the handshake as that key. Direct addresses are<br/>exchanged inside the encrypted connection afterwards
+    end
+```
 
 ### The Mainline DHT
 

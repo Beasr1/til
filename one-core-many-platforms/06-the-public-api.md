@@ -35,6 +35,25 @@ The reasoning: one shape underneath (the flow's single outcome) exposed once per
 no exception path for a host to forget. Each platform still gets its own idiom: a `suspend`
 function, an `async` function, a promise.
 
+```mermaid
+flowchart LR
+    subgraph LEG["legacy: errors at start, three ways"]
+        direction TB
+        LA["Android: a result object"]
+        LI["iOS: thrown"]
+        LW["Web: the same callback as results"]
+    end
+    subgraph NEW["replacement: one value for every ending"]
+        direction TB
+        EP["runSession<br/>suspend · async · promise<br/><i>never throws, never rejects</i>"] --> OUT["<b>SessionOutcome</b>, a closed set:<br/>success · the specific failures<br/>cancelled, with a reason · expired<br/>blocked, with when to retry<br/>error: stage, kind, server code, support reference"]
+    end
+    LEG -.-> TWO["errors handled in two places,<br/>different places per platform"]
+    OUT -.-> CMP["sealed class / enum:<br/>the compiler makes the host<br/>handle every case"]
+
+    style TWO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OUT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 6.2 Cancellation means close
 
 Each platform has a native way to cancel waiting work: cancelling a coroutine, a Swift `Task`,
@@ -51,6 +70,19 @@ coroutines are "automatically canceled if the ViewModel is cleared"
 [Android, Kotlin coroutines with lifecycle-aware components](https://developer.android.com/topic/libraries/architecture/coroutines)).
 A Swift `Task` doesn't die on rotation, so the same rule is safe there. The integration docs
 have to say this, because the API alone can't.
+
+```mermaid
+flowchart TD
+    L{"where does the Android host<br/>launch runSession from?"}
+    L -->|"the activity's lifecycle scope"| ROT["the screen rotates:<br/>the activity is destroyed<br/><i>unless the app handles<br/>configuration changes itself</i>"]
+    ROT --> CAN["the coroutine is cancelled:<br/><b>session closed, cancelled(hostClosed),<br/>on every rotation</b>"]
+    L -->|"the ViewModel's scope"| VM["<b>survives configuration changes</b><br/>cancelled only when the<br/>ViewModel is cleared"]
+    CAN -.-> DOC["the API alone can't say this:<br/>the integration docs have to"]
+
+    style CAN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style VM fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DOC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 6.3 Endings the host never sees
 
@@ -70,6 +102,20 @@ interesting part:
   session for a dead one.
 - The outcome is posted only after the marker is deleted. A death in that short window loses the
   outcome rather than reporting a false process death.
+
+```mermaid
+flowchart TD
+    OPEN["the session's screen opens"] --> W["write a marker file<br/><i>no token, no personal data</i>"]
+    W --> DEL["delete the marker"] --> POST["post the outcome"]
+    W -.->|"the process is killed"| NEXT["next launch: a static call on the SDK"]
+    NEXT --> Q{"marker found, and its writer's<br/>process id and start time<br/>match no running process?"}
+    Q -->|yes| PD["<b>report a process-death error, once</b><br/>then nothing"]
+    Q -->|"no: the writer is still running"| LIVE["a live session in another<br/>process, not a dead one"]
+    DEL -.->|"death in this window"| LOST["the outcome is lost,<br/>rather than a false process death"]
+
+    style PD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LOST fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 The general lesson: list every way a session can end, including the ones where the host's code
 isn't running, and decide what the host learns about each.

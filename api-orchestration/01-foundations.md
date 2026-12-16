@@ -133,6 +133,32 @@ hand means remembering, per call, which calls finished, which is a record of the
 progress. That record is the first thing an engine gives you, and making it survive a crash
 is [file 04](04-retries-idempotency-and-durability.md).
 
+```mermaid
+sequenceDiagram
+    participant C as caller
+    participant S as summarise
+    participant A as api (user, orders, prefs)
+    participant CRM as CRM
+    C->>S: attempt 1, 200 ms deadline
+    S->>A: GET user, then orders and prefs
+    A-->>S: three responses
+    S->>CRM: POST /summaries
+    Note over CRM: stores summary 1
+    rect rgba(255, 143, 163, 0.18)
+    CRM--xS: reply, too late
+    S-->>C: context deadline exceeded
+    Note over C: looks exactly like a failure.<br/>The POST worked, only the reply was lost
+    end
+    C->>S: retry the whole function
+    S->>A: GET user, orders and prefs again
+    A-->>S: three responses
+    S->>CRM: POST /summaries
+    Note over CRM: stores summary 2
+    CRM-->>S: reply in time
+    S-->>C: err = nil
+    Note over C,CRM: every upstream called twice, and the CRM holds two summaries
+```
+
 > ⚠️ **With `errgroup`, a cancelled sibling's error carries the first failure's text.**
 > `errgroup.WithContext` cancels its context with the first error as the *cause*
 > (`context.WithCancelCause`, in `golang.org/x/sync` v0.24.0's source), and `net/http`
@@ -374,6 +400,18 @@ What puts a product at a particular point? Three properties, all visible in that
 > four-step graph can be run either way. Step Functions makes you pick per state machine,
 > and its documentation adds that the type "can **not** be updated after you create a state
 > machine". Work out which kind of run you have before you pick the engine.
+
+```mermaid
+flowchart TD
+    Q{"is anybody holding a connection<br/>open, waiting for this answer?"}
+    Q -->|yes| REQ(["<b>request-style</b><br/>the caller's deadline dominates:<br/>fail fast, retries few and short,<br/>state can stay in memory"])
+    Q -->|no| JOB(["<b>job-style</b><br/>durability dominates:<br/>every step's result is written down,<br/>because the run may outlive its process"])
+    Q -.-> RUN["a question about the run, not the product:<br/>the same four-step graph can be run either way"]
+
+    style Q fill:#1b4332,stroke:#95d5b2,color:#fff
+    style REQ fill:#264653,stroke:#8ecae6,color:#fff
+    style JOB fill:#4a2545,stroke:#e0aaff,color:#fff
+```
 
 ## 1.5 The running example, end to end
 

@@ -78,6 +78,25 @@ lo  hi   mid   a[mid]   ok?    move
 Returns 1, the first 3. Searching for 6 returns 4 (`len(a)`, "insert at the end"); searching an
 empty slice returns 0. No special cases.
 
+The same run as the invariant sees it:
+
+```
+index:          0     1     2     3
+a:              1     3     3     5
+a[i] ≥ 3:       F     T     T     T     all the answers; the search asks only two
+
+before          ?     ?     ?     ?     lo = 0, hi = 3: mid = 1 is T → hi = 0
+                lo                hi
+after step 1    ?     T     T     T     lo = 0, hi = 0: mid = 0 is F → lo = 1
+                lo
+                hi
+after step 2    F     T     T     T     lo = 1 > hi = 0: nothing unknown
+                hi    lo                return lo = 1, the first T
+
+? = unknown, the range [lo, hi]
+F = left of lo, known false        T = right of hi, known true
+```
+
 | Want | Question to pass |
 |---|---|
 | first index with `a[i] >= x` (lower bound) | `a[i] >= x` |
@@ -153,6 +172,23 @@ half" is a single element, which is trivially sorted. Use `<` there and `[3, 1]`
 This version assumes **distinct** values. With duplicates (`[1, 1, 1, 0, 1]`) you can't tell
 which half is sorted when `nums[lo] == nums[mid] == nums[hi]`, and the worst case is
 unavoidably O(n).
+
+```mermaid
+flowchart TD
+    M["cut at mid"] --> EQ{"nums[mid] == target?"}
+    EQ -->|yes| FOUND(["return mid"])
+    EQ -->|no| S{"nums[lo] ≤ nums[mid]?"}
+    S -->|"yes: the left half<br/>has no break"| LQ{"nums[lo] ≤ target<br/>and target &lt; nums[mid]?"}
+    S -->|"no: the right half<br/>is sorted"| RQ{"nums[mid] &lt; target<br/>and target ≤ nums[hi]?"}
+    LQ -->|yes| GL1["go left<br/>hi = mid − 1"]
+    LQ -->|no| GR1["go right<br/>lo = mid + 1"]
+    RQ -->|yes| GR2["go right<br/>lo = mid + 1"]
+    RQ -->|no| GL2["go left<br/>hi = mid − 1"]
+    S -.-> NOTE["≤, not &lt;: with two elements left,<br/>lo == mid and the 'left half' is<br/>one element, trivially sorted.<br/><i>assumes distinct values</i>"]
+
+    style S fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOTE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 6.4 Binary search on the answer
 
@@ -273,6 +309,18 @@ lo  hi   mid   hours at mid: ⌈3/m⌉+⌈6/m⌉+⌈7/m⌉+⌈11/m⌉   ≤ 8?  
 1    5    3    1 + 2 + 3 + 4 = 10                        no     lo = 4
 4    5    4    1 + 2 + 2 + 3 = 8                         yes    hi = 3
 4    3    stop  →  return 4
+```
+
+Only three speeds are ever tested; monotonicity vouches for the rest:
+
+```
+speed k:      1    2    3    4    5    6    7    8    9   10   11
+≤ 8 hours?    F    F    F    T    T    T    T    T    T    T    T
+                        ▲    ▲         ▲
+                        │    │         │
+                        │    │         └── probe 1: 6 hours, yes
+                        │    └── probe 3: 8 hours, yes: the first T, answer 4
+                        └── probe 2: 10 hours, no
 ```
 
 **Complexity:** O(log M) feasibility checks, each O(n), where M is the size of the answer range:

@@ -68,6 +68,19 @@ A runnable crossfade:
 
 Hover it. Nothing below jumps, because the cell was always as tall as the expanded view.
 
+```
+ position: absolute on the overlay         grid stack: both in one cell
+ ┌──────────────────────┐                  ┌──────────────────────┐
+ │ summary              │ ← parent sized   │ summary              │
+ │  ┌─────────────────┐ │   to this only   │ expanded (on top)    │ ← cell height =
+ └──┤ expanded        ├─┘                  │                      │   tallest child
+    │ out of flow:    │                    │                      │
+    │ spills over     │                    └──────────────────────┘
+    │ whatever comes  │                    what comes next never moves
+    │ next            │
+    └─────────────────┘
+```
+
 ## 3.3 When the largest child shouldn't win: `contain: size`
 
 Sometimes the opposite is wanted: a log or a long panel that should fill *whatever space
@@ -95,6 +108,19 @@ Measured, same test page: a stack whose first child was three lines (60px) and w
 child was a long paragraph with `contain: size; overflow: auto` produced a **60px** cell.
 Without containment, the same paragraph made it 180px. The contained child was 60px tall and
 scrolled.
+
+```
+ both children share one grid cell
+
+ without containment                child 2 with contain: size; overflow: auto
+ ┌─────────────────────┐ ┬          ┌─────────────────────┐ ┬
+ │ child 1: 3 lines    │ │          │ child 1: 3 lines    │ │ 60px, sized by child 1
+ │ child 2: a long     │ │          │ child 2: scrolls  ▲ │ ┴
+ │ paragraph, all of   │ │ 180px    └───────────────────▼─┘
+ │ it counted          │ │          child 2 reports zero, then
+ │                     │ │          grid stretch makes it 60px
+ └─────────────────────┘ ┴
+```
 
 > **Teacher's aside.** It's easy to read `contain: size` as "this element has a fixed size".
 > It doesn't fix anything. It changes what the element **reports** to its parent during
@@ -214,6 +240,16 @@ available = 100cqi − horizontal padding − border
 
 `min(1rem, …)` caps it so wide boxes don't get comically large text. Same sweep as above: 
 **no wrapping at any width from 300 to 1000px.**
+
+```
+ viewport width   300       400       500       600       700       800       900       1000
+                  │         │         │         │         │         │         │         │
+ 3 breakpoints    █████████─████████────────────█████────────────────────────────────────
+                            ▲                   ▲  max-width: 400px and 600px
+ cqi formula      ───────────────────────────────────────────────────────────────────────
+
+ █ = the 60-character line wrapped: 300–382, 402–470 and 602–642px
+```
 
 Where does 0.61 come from? I measured the advance width per em in Chrome on macOS:
 

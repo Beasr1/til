@@ -77,6 +77,25 @@ Two ways to measure the GPU:
 | **GPU timer queries** | The GPU's own time for a span of commands | Not every GPU supports them; results can be invalidated |
 | **Force a wait** (`glFinish`, or waiting on a fence) | CPU time until the GPU has finished everything | An upper bound: includes idle time and queuing, and the wait itself changes the pipelining |
 
+```mermaid
+sequenceDiagram
+    participant C as CPU
+    participant G as GPU
+    rect rgba(255, 143, 163, 0.18)
+    Note over C: read the CPU clock
+    C->>G: record the draw commands
+    Note over C: read the CPU clock again<br/>= time to record, not to render
+    end
+    Note over C: moves on
+    rect rgba(149, 213, 178, 0.18)
+    G->>G: runs the commands, later
+    Note over G: a timer query measures this:<br/>the GPU's own time for the span
+    end
+    C->>G: force a wait (glFinish, or a fence)
+    G-->>C: everything finished
+    Note over C,G: the wait's CPU time is an upper bound:<br/>idle time and queuing are in it too
+```
+
 On OpenGL ES, timer queries come from `EXT_disjoint_timer_query`, which "provides a query
 mechanism that can be used to determine the amount of time it takes to fully complete a set
 of GL commands". The "disjoint" part is a warning: "Disjoint operations occur whenever a
@@ -91,6 +110,21 @@ Some GPUs don't support the extension at all (a PowerVR GPU in one low-end Andro
 measured here didn't). There you're left with the forced-wait upper bound, and you should say so next
 to the number.
 
+```mermaid
+flowchart TD
+    Q{"does this GPU support<br/>timer queries?<br/><i>EXT_disjoint_timer_query on OpenGL ES</i>"}
+    Q -->|yes| TQ["time the span with<br/>GPU timer queries"]
+    TQ --> D{"disjoint flag set?<br/><i>e.g. the GPU went to sleep<br/>to save power</i>"}
+    D -->|no| OK["<b>keep the samples</b><br/>the GPU's own time"]
+    D -->|yes| X["<b>throw away every sample</b><br/>since the previous check:<br/>those values are undefined"]
+    Q -->|"no, like the PowerVR GPU<br/>in one low-end device"| FW["force a wait<br/>(glFinish, or a fence)"]
+    FW --> UB["<b>an upper bound</b><br/>say so next to the number"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style X fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style UB fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 2.5 Measuring changes what you measure
 
 Instrumentation has a cost, and on small spans it can be bigger than the thing measured.
@@ -98,6 +132,14 @@ Timing each of six small blur passes separately on OpenGL ES read 5.4 ms for the
 about 0.5 ms per pass, because each timed pass needs its own setup and flush. Timing the six
 as one span read 2.4 ms. Leaving the passes out altogether saved 0.7 ms of a 29 ms frame. All
 three numbers are "the blur's cost", and they differ by a factor of eight.
+
+```
+  "the blur's cost", three ways (six small passes, OpenGL ES, a 29 ms frame)
+
+  each pass timed separately   5.4 ms  ███████████████████████████
+  the six timed as one span    2.4 ms  ████████████
+  saved by leaving them out    0.7 ms  ███▌
+```
 
 Rules that follow:
 

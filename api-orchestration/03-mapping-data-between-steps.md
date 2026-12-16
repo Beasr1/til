@@ -155,6 +155,21 @@ that as "can't verify" and reject or flag it. And "This is a static analysis, no
 boundary": it catches an honest author's mistake, not a hostile author's trick (§3.8 is about
 those).
 
+```mermaid
+flowchart TD
+    SAVE["workflow saved"] --> REF["list every path each mapping reads<br/><i>gnata: Expression.ReferencedPaths()</i>"]
+    REF --> COMP{"complete?"}
+    COMP -->|"no: *, $keys($), $eval"| FLAG["<b>can't verify</b><br/>reject or flag it"]
+    COMP -->|yes| ANC{"is every steps.&lt;id&gt; it reads<br/>an ancestor of this step?"}
+    ANC -->|no| ERR["<b>validation error</b><br/>naming both the step and the id"]
+    ANC -->|yes| ACC(["accepted"])
+    ERR -.-> WHY["rule 3's silent undefined,<br/>caught at save time, not at run time"]
+    REF -.-> LIM["a static analysis, not a security boundary:<br/>an honest author's mistake,<br/>not a hostile author's trick"]
+
+    style ERR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FLAG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 Two more properties of the document matter later:
 
 - **Status and headers are data too.** A mapping can read `steps.orders.status`. But an error
@@ -302,6 +317,30 @@ has none:
 
 None of these fixes the `404` row. That one is the engine's job: don't run a downstream mapping
 over an error response (§3.2).
+
+```mermaid
+flowchart LR
+    subgraph FIRST["first attempt"]
+        direction TB
+        F2["two paid orders"] --> F2R["paidOrderIds: [#quot;o-1#quot;, #quot;o-3#quot;]"]
+        F1["one paid order"] --> F1R["paidOrderIds: #quot;o-1#quot;<br/><b>a string</b> where the CRM<br/>expects an array"]
+        F0["no paid orders"] --> F0R["<b>no paidOrderIds key,<br/>no lifetimeValue key</b>"]
+    end
+    subgraph FINAL["the mapping the rest of the chapter uses"]
+        direction TB
+        G2["two paid orders"] --> G2R["paidOrderIds: [#quot;o-1#quot;, #quot;o-3#quot;]"]
+        G1["one paid order"] --> G1R["paidOrderIds: [#quot;o-1#quot;]<br/><i>[$paid.id] is always an array</i>"]
+        G0["no paid orders"] --> G0R["paidOrderIds: []<br/>lifetimeValue: 0, from ?? 0<br/><i>in three of the four implementations (§3.4)</i>"]
+    end
+    F0R -.-> E404["orders returned 404: the same as none,<br/>in both mappings: a plausible record<br/>that says this customer has never paid"]
+    G0R -.-> E404
+    E404 -.-> ENG["the engine's job: don't run a downstream<br/>mapping over an error response"]
+
+    style F1R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F0R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style E404 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style FINAL fill:transparent,stroke:#95d5b2,stroke-width:2px
+```
 
 ## 3.4 One mapping, four languages
 
@@ -902,6 +941,23 @@ dates with an internal regex that could be driven into "superlinear backtracking
 input, a denial of service fixed in 2.2.0
 ([CVE-2026-52746](https://github.com/advisories/GHSA-86vw-mfpg-wwv9), CVSS 7.5). No user wrote
 that pattern. The engine underneath every built-in is attack surface too.
+
+What each guardrail stops, and what still gets past:
+
+```mermaid
+flowchart TD
+    DEEP["recursion that grows the stack"] --> STK["<b>stack</b> limit: D1011"]
+    LOOP["recursion that doesn't grow<br/>the stack, and loops for ever"] --> TMO["<b>timeout</b>: D1012<br/><i>can overrun: gnata doesn't interrupt<br/>a builtin call in progress</i>"]
+    BIG["a huge sequence"] --> SEQ["<b>sequence</b> limit: D2015<br/><i>in gnata, checked only once<br/>the step's result exists</i>"]
+    RX{"a pathological regex:<br/>which engine runs it?"}
+    RX -->|"backtracking:<br/>jsonata-js on V8"| MISS["<b>the match is one evaluation step,</b><br/>so the timeout never fires<br/><i>n = 28: 5.2 s, and no error</i>"]
+    RX -->|"RE2-style:<br/>gnata, jsonata-core"| LIN["no exponential case:<br/>time linear in the input<br/><i>the price: no look-around,<br/>no backreferences</i>"]
+    MEM["gigabytes allocated<br/>within all three limits"] --> NONE["<b>no implementation bounds memory</b><br/>cap the data document, and evaluate<br/>in a process with a hard memory limit"]
+
+    style MISS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LIN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NONE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 3.8 Expressions are untrusted code
 

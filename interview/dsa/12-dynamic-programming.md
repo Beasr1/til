@@ -41,6 +41,24 @@ on my machine. `ways(50)` would make about 123 times as many.
 But there are only 41 *different* questions in there: `ways(0)` to `ways(40)`. Answer each one
 once, remember it, and the whole thing is 41 steps.
 
+The tree above for `ways(5)`, with each different question drawn once:
+
+```mermaid
+flowchart TD
+    W5["ways(5)"] --> W4["ways(4)"]
+    W5 --> W3["ways(3)"]
+    W4 --> W3
+    W4 --> W2["ways(2)"]
+    W3 --> W2
+    W3 --> W1["ways(1) = 1"]
+    W2 --> W1
+    W2 --> W0["ways(0) = 1"]
+    W3 -.-> NOTE["in the tree, ways(3) is computed twice<br/>and ways(2) three times.<br/>here: 6 questions, each answered once"]
+
+    style W3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style W2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ### The two conditions
 
 That's the entire idea, and it applies whenever two things are true:
@@ -267,6 +285,22 @@ x    take = skip + x      skip = max(take, skip)
 answer: max(12, 11) = 12        (2 + 9 + 1)
 ```
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "skip: didn't rob this house" as Skip
+    state "take: robbed this house" as Take
+    [*] --> Skip
+    Skip --> Take: rob the next house, + x
+    Skip --> Skip: pass
+    Take --> Skip: pass, the only move
+    note right of Take
+        no take-to-take arrow: two adjacent houses.
+        new take = skip + x, its only way in.
+        new skip = max(take, skip), both ways in
+    end note
+```
+
 Go's simultaneous assignment `take, skip = skip+x, max(take, skip)` evaluates both right-hand
 sides with the *old* values, which is exactly what's needed. In a language without it, save the
 old `take` first; overwriting it before computing `skip` is a classic slip.
@@ -309,6 +343,20 @@ necessarily adjacent) in both strings. State `dp[i][j]` = LCS length of the firs
 
 - if `a[i−1] == b[j−1]`, use them both: `dp[i−1][j−1] + 1`;
 - otherwise, one of them isn't in the LCS: `max(dp[i−1][j], dp[i][j−1])`.
+
+```
+              column j − 1       column j
+row i − 1     dp[i−1][j−1]       dp[i−1][j]
+                           ╲         │
+                   diagonal  ╲       │ above
+                               ╲     ▼
+row i         dp[i][j−1] ──────► dp[i][j]
+                          left
+
+last characters equal, a[i−1] == b[j−1]:   diagonal + 1
+otherwise:                                 max(above, left)
+filling row by row, left to right, all three are ready before dp[i][j]
+```
 
 ```go
 func longestCommonSubsequence(a, b string) int {
@@ -382,6 +430,19 @@ func canPartition(nums []int) bool {
 > upward loop, `can[2]` becomes true and then `can[4]` reads it and becomes true too: 2 + 2,
 > from one item. Coin change loops upwards on purpose, because coins *are* reusable. Same code
 > shape, opposite meaning, decided by one loop bound.
+
+```
+one item, x = 2.  can[0..4] starts as  T F F F F
+
+downwards: s = 4, 3, 2                    upwards: s = 2, 3, 4
+s = 4: can[4] reads can[2] = F  → F       s = 2: can[2] reads can[0] = T  → T
+s = 3: can[3] reads can[1] = F  → F       s = 3: can[3] reads can[1] = F  → F
+s = 2: can[2] reads can[0] = T  → T       s = 4: can[4] reads can[2] = T  → T
+result:  T F T F F                        result:  T F T F T
+
+downwards, s = 4 reads can[2] before      upwards, s = 4 reads can[2] a moment after
+this item has set it: the 2 used once     this item set it: 4 = 2 + 2 from one 2
+```
 
 **Complexity:** O(n × target) time, O(target) space. This is **pseudo-polynomial**: polynomial in
 the *value* of target, not in the size of the input. With values up to 10^9 it's useless, which is

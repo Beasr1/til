@@ -448,6 +448,24 @@ small patch. **Priority inheritance** means the lock holder temporarily runs at 
 priority of the highest thread waiting for it, so medium-priority work can't get in the
 way. It's possible only because the lock knows its owner (§4.5).
 
+```mermaid
+sequenceDiagram
+    participant H as high-priority task
+    participant M as medium-priority tasks
+    participant L as low-priority task
+    participant S as semaphore
+    L->>S: takes it
+    H->>S: wants it: blocked, L holds it
+    rect rgba(255, 143, 163, 0.18)
+    M->>L: preempt L, again and again
+    Note over L,S: L can't run, so it can't release the semaphore
+    Note over H: misses its deadline, and the watchdog resets the system
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over H,S: the fix, priority inheritance: while H waits, L runs at H's priority, so M can't get in the way
+    end
+```
+
 ## 4.9 Deadlock
 
 Two threads each hold one lock and wait for the other's. Neither can proceed, and
@@ -533,6 +551,25 @@ account ID first, whichever direction the money moves. Then two opposite transfe
 each hold one lock and want the other: both go for the lower ID first, and one simply
 waits. Dining philosophers is solved the same way: number the forks, always pick up the
 lower-numbered one first.
+
+```mermaid
+flowchart LR
+    subgraph NOORDER["no global lock order"]
+        direction TB
+        N1["transfer A → B<br/>locks A, then B"] --> ND["each holds one lock<br/>and wants the other's"]
+        N2["transfer B → A<br/>locks B, then A"] --> ND
+    end
+    subgraph ORDERED["lock the lower ID first — say A"]
+        direction TB
+        L1["transfer A → B<br/>locks A, then B"] --> LD["both go for A first:<br/>one gets it,<br/>the other <b>simply waits</b>"]
+        L2["transfer B → A<br/>locks A, then B"] --> LD
+    end
+    ND -.-> DL["<b>circular wait: deadlock</b>"]
+    LD -.-> NOCYCLE["no cycle can form"]
+
+    style DL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LD fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ### Avoidance: the banker's algorithm
 

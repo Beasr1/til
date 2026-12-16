@@ -116,6 +116,25 @@ Buffers: 25    Execution: 0.07 ms
 On this data the second query also returned **two** customers where the first returned
 one. That's the semantic difference, visible in the output.
 
+```mermaid
+flowchart LR
+    subgraph LAT["filter above the dedup: latest row matches"]
+        direction TB
+        L1["Bitmap Heap Scan<br/>every row in the tenant: 24,000"] --> L2["Sort: 24,000"]
+        L2 --> L3["Unique: 4,000<br/>one per customer"]
+        L3 --> L4["Filter: phone LIKE …<br/>3,999 removed"]
+        L4 --> L5["<b>1 customer</b><br/>17,277 buffers · 60 ms"]
+    end
+    subgraph ANYR["filter on the base table: any row matches"]
+        direction TB
+        A1["Index Scan using events_tenant_phone<br/>the search: 4 rows"] --> A2["Nested Loop → Index Scan using<br/>events_tenant_customer: 12 rows"]
+        A2 --> A3["<b>2 customers</b><br/>25 buffers · 0.07 ms"]
+    end
+
+    style L5 fill:#264653,stroke:#8ecae6,color:#fff
+    style A3 fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 > **Teacher's aside.** When a query is slow because "the planner won't use my index",
 > check whether using it would be *correct*. Filters above `DISTINCT ON`, window
 > functions, `LIMIT`, aggregates, and the nullable side of an outer join all block
@@ -152,6 +171,21 @@ a disaster. It goes wrong in two common situations:
 Writing one `SELECT` per term per table, combined with `UNION`, makes every branch a
 simple indexed lookup and lets each pick its own index. It's more SQL. It's also the
 form whose plan you can predict.
+
+```mermaid
+flowchart TD
+    S["a search box matched against<br/>several fields with OR"] --> T{"one table?"}
+    T -->|yes| I{"every arm indexed?"}
+    I -->|yes| BO["<b>BitmapOr: fine</b><br/>scans each index,<br/>merges the row sets"]
+    I -->|no| SC["the whole OR<br/>falls back to a scan"]
+    T -->|"no: several tables under<br/>UNION ALL, the OR above it"| PD["the push-down<br/>problem again"]
+    SC --> U["<b>one SELECT per term per table,<br/>combined with UNION</b><br/>each branch picks its own index"]
+    PD --> U
+
+    style SC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style PD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style U fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Counting the total
 

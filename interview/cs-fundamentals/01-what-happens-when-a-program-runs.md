@@ -222,6 +222,22 @@ had, frees its memory and marks it finished. The process doesn't vanish entirely
 its parent collects its exit status with `wait`. Until then it's a **zombie**, which is
 [file 02 §2.3](02-processes-and-threads.md#23-how-a-process-is-born-fork-exec-wait).
 
+The whole journey, from source to exit:
+
+```mermaid
+flowchart LR
+    SRC["main.go<br/><i>source</i>"] -->|"go build"| EXE["<b>executable</b><br/>ELF on Linux, Mach-O on macOS<br/><i>a program: passive</i>"]
+    EXE -->|"./server<br/>fork, then execve"| PROC["<b>process</b><br/>address space, threads,<br/>file descriptors, PID"]
+    PROC --> RUN["<b>runs in user mode</b><br/>directly on the CPU"]
+    RUN -->|"syscall, interrupt<br/>or fault"| KER["kernel mode"]
+    KER -->|"return to<br/>user mode"| RUN
+    RUN -->|"main returns:<br/>exit_group"| ZOM["<b>zombie</b><br/>descriptors closed, memory freed<br/><i>until the parent collects<br/>its exit status</i>"]
+    ZOM -->|"parent calls wait"| GONE(["gone"])
+
+    style RUN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ZOM fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** People picture the operating system as a program running
 > *alongside* theirs, constantly supervising. It's closer to the opposite. Most of the
 > time the kernel isn't running at all. Your code is, on the bare CPU. The kernel runs

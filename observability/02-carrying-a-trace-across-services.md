@@ -71,6 +71,23 @@ The Go contrib package `autoprop` says it outright: the spec requires a no-op de
 for systems that perform propagation this default is not ideal"
 ([`autoprop`](https://pkg.go.dev/go.opentelemetry.io/contrib/propagators/autoprop)).
 
+```mermaid
+sequenceDiagram
+    participant A as Service A
+    participant B as Service B
+    Note over A: the caller's span<br/>trace 4bf92f35…, span 00f067aa…
+    rect rgba(149, 213, 178, 0.18)
+    Note over A,B: a propagator is registered
+    A->>B: request with traceparent: 00-4bf92f35…-00f067aa…-01
+    Note over B: Extract finds a remote parent, 00f067aa…<br/>B's server span joins trace 4bf92f35…
+    end
+    rect rgba(255, 143, 163, 0.18)
+    Note over A,B: the global propagator is still the no-op default
+    A->>B: request with no traceparent
+    Note over B: Extract returns the context it was given, with no parent<br/>B's server span is the root of a new trace
+    end
+```
+
 Register one at startup, next to the tracer provider:
 
 ```go
@@ -334,6 +351,26 @@ async function handle(msg) {
 
 </details>
 
+```mermaid
+flowchart LR
+    MAL["a malformed message<br/><i>the poison pill stalling<br/>the partition</i>"]
+    subgraph PF["parse first, span on success"]
+        direction TB
+        P1["json.Unmarshal fails"] --> P2["no span is started"]
+    end
+    subgraph SF["span first, then parse"]
+        direction TB
+        S1["Extract, start the<br/>CONSUMER span"] --> S2["json.Unmarshal fails"] --> S3["RecordError, status Error,<br/>dead-letter"]
+    end
+    MAL --> PF
+    MAL --> SF
+    P2 -.-> INV["<b>invisible</b>: the one message<br/>you most need to see"]
+    S3 -.-> VIS["<b>visible</b>: a span tied to its<br/>producer, marked as an error"]
+
+    style INV fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style VIS fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ### Parent or link? Where the convention and common practice differ
 
 The code above makes the producer's span the consumer span's **parent**, so the consumer appears
@@ -386,6 +423,25 @@ in the meantime is attributed to your span, or your work to theirs. The
 blunt: "Holding the drop guard returned by `Span::enter` across `.await` points will result in
 incorrect traces." Use `.instrument(span)` instead, which enters the span "_every_ time the future
 is polled, and exit[s] it whenever the future yields", or the `#[instrument]` attribute.
+
+```
+one worker thread, time running left to right
+
+span.enter(), with the guard held across .await
+  ┌────────────────┬──────────────────────────┬────────────────┐
+  │ task 1 polled  │ task 1 yields at .await  │ task 1 polled  │
+  │                │ task 2 runs here         │                │
+  └────────────────┴──────────────────────────┴────────────────┘
+  ◀─────────── your span is current the whole time ────────────▶
+                    task 2's work is attributed to your span
+
+.instrument(span)
+  ┌────────────────┬──────────────────────────┬────────────────┐
+  │ task 1 polled  │ task 1 yields at .await  │ task 1 polled  │
+  │                │ task 2 runs here         │                │
+  └────────────────┴──────────────────────────┴────────────────┘
+  ◀─ span entered ─▶  exited while it waits   ◀─── entered ────▶
+```
 
 <details><summary>Rust</summary>
 

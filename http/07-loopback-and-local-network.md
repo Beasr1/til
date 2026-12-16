@@ -84,6 +84,22 @@ secure contexts — service workers, geolocation, WebCrypto — while
 > local program binds `0.0.0.0` and the page reaches it by LAN IP, you have left
 > the exemption.
 
+```mermaid
+flowchart TD
+    REQ["page on https:// opens<br/>a ws:// or http:// URL"] --> Q{"<b>is the URL potentially trustworthy?</b><br/><i>Mixed Content §4.4 step 1.2 asks,<br/>Secure Contexts §3.1 answers</i>"}
+    Q -->|"https, wss"| OK
+    Q -->|"127.0.0.0/8 or ::1/128"| OK
+    Q -->|"localhost, .localhost —<br/>subject to name-resolution rules"| OK
+    Q -->|"192.168.0.0/16, 10.0.0.0/8 …<br/>a private LAN address"| BL
+    OK["<b>allowed</b><br/>not mixed content: no certificate,<br/>no private CA, nothing in the trust store"]
+    BL["<b>blocked as mixed content</b><br/>a private LAN address is still a network"]
+    BL -.-> N["binding 0.0.0.0 and reaching it<br/>by LAN IP leaves the exemption"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## A secure context doesn't mean `Secure` cookies work
 
 Everything so far is about an HTTPS page reaching out to loopback. Turn it round
@@ -156,6 +172,28 @@ The `__Host-` prefix makes it all or nothing. A cookie whose name starts with
 `__Host-` "will have been set with a Secure attribute, a Path attribute with a
 value of /, and no Domain attribute" (§4.1.3.2), and the storage model ignores one
 that wasn't (§5.7, step 21). You can't keep the prefix and drop `Secure`.
+
+```mermaid
+flowchart TD
+    PG["page on http://localhost:PORT receives<br/>a __Host-session cookie marked Secure"]
+    PG --> D1
+    PG --> D2
+    subgraph G1["decision 1 — Secure Contexts §3.1"]
+        direction TB
+        D1{"is the origin<br/>potentially trustworthy?"} --> R1["127.0.0.0/8, ::1/128: <b>unconditionally yes</b><br/>localhost: yes only if the browser makes sure<br/>it never resolves off loopback"]
+        R1 --> SC["isSecureContext: true<br/><i>in all three engines tested</i>"]
+    end
+    subgraph G2["decision 2 — the cookie specification"]
+        direction TB
+        D2{"is this a 'secure' connection?"} --> R2["<b>'as defined by the user agent'</b>"]
+        R2 --> CY["Chromium, Firefox: yes<br/>cookie kept"]
+        R2 --> CN["WebKit: no<br/><b>cookie ignored entirely</b>"]
+    end
+    CN -.-> H["__Host- requires Secure:<br/>no keeping the prefix and dropping Secure"]
+
+    style R2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style CN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### What WebKit's tracker says
 
@@ -292,6 +330,23 @@ software that is often a small embedded HTTP server, frequently unmaintained and
 sometimes unmodifiable. A permission model that depends on the *least* maintained
 party in the system upgrading does not ship. LNA moves the decision to the
 browser and the user, who are both present.
+
+```mermaid
+flowchart LR
+    subgraph PNA["Private Network Access — superseded"]
+        direction TB
+        P1["public page → local device"] --> P2["the <b>device</b> must opt in<br/>by answering a CORS preflight"]
+        P2 --> P3["<b>depends on the least maintained party</b><br/>small embedded servers: often unmaintained,<br/>sometimes unmodifiable"]
+    end
+    subgraph LNA["Local Network Access — Chrome 142"]
+        direction TB
+        L1["public page → local network<br/>or loopback destination"] --> L2["the <b>browser</b> asks<br/>the <b>user</b> for permission"]
+        L2 --> L3["<b>decided by the two parties<br/>who are present</b>"]
+    end
+
+    style P3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style L3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 > ⚠️ **WebSockets are not gated on LNA yet.** Chrome's announcement says
 > plainly that "WebSockets... connections to the local network are not yet gated

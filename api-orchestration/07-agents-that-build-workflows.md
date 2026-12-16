@@ -210,6 +210,28 @@ The specification says tool execution errors "contain actionable feedback that l
 can use to self-correct and retry with adjusted parameters". A draft that fails validation is a
 tool execution error. Report it as a protocol error and the model may never see it.
 
+```mermaid
+sequenceDiagram
+    participant M as Model
+    participant C as Client, inside the host
+    participant S as Server, the engine
+    M->>C: call validate_draft with the draft
+    C->>S: JSON-RPC request
+    alt reported as a tool execution error
+        rect rgba(149, 213, 178, 0.18)
+        S-->>C: an ordinary result with isError true
+        C->>M: SHOULD pass it on, to enable self-correction
+        M->>C: call edit_draft with a repair
+        end
+    else reported as a protocol error
+        rect rgba(255, 143, 163, 0.18)
+        S-->>C: a JSON-RPC error
+        C--xM: MAY pass it on, less likely to lead to recovery
+        Note over M: may never see why the draft failed
+        end
+    end
+```
+
 ### Errors that say where
 
 A tool error is text, so what should the text say? "Invalid draft" sends the agent back to
@@ -515,6 +537,22 @@ and the first `orders` disappears. The validator sees three steps and reports
 delete `prefs` from `dependsOn`. That validates, and the published workflow never fetches
 orders, while its step called `orders` fetches preferences.
 
+```mermaid
+flowchart TD
+    D["the broken draft<br/><i>two steps called orders, the second meant to be prefs</i>"]
+    D --> ARR["<b>steps as a list</b><br/>both orders survive parsing"]
+    D --> OBJ["<b>steps keyed by id</b><br/>a repeated key vanishes at parse time:<br/>the first orders is gone"]
+    ARR --> V1["validator: duplicate step id at /steps/2/id,<br/>and unknown step prefs"]
+    V1 --> R1(["repair: rename the second orders to prefs"])
+    OBJ --> V2["validator sees three steps:<br/>unknown step prefs, on crm<br/><i>true, and misleading</i>"]
+    V2 --> R2["the cheapest fix: delete prefs<br/>from crm's dependsOn — it validates"]
+    R2 --> BAD["<b>published</b>: never fetches orders,<br/>and its step called orders<br/>fetches preferences"]
+
+    style R1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OBJ fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 I extended §2.1's measurement to every language in this course, with a stripped-down draft keyed
 by id, and a struct whose one field appears twice:
 
@@ -677,6 +715,27 @@ And one shot has no feedback. The model writes the `orders` mapping without ever
 orders response. The loop (draft, validate, dry-run, patch) gives it that. Constrained decoding
 still has a place inside the loop, on each small edit: a JSON Patch or a single step has a
 small, non-recursive schema, which is exactly what the feature handles well.
+
+```mermaid
+flowchart TD
+    REQ["the person's request,<br/>or a spec (§7.8)"] --> FIND["<b>find_operations</b><br/>search the API descriptions<br/>you've imported: the grounding"]
+    FIND --> EDIT["<b>create_draft</b>, then <b>edit_draft</b><br/>small JSON Patches, behind If-Match"]
+    EDIT --> VAL{"<b>validate_draft</b><br/>the same validator as publishing:<br/>any problems?"}
+    VAL -->|"yes: every problem,<br/>each with a pointer"| FIX["repair: the pointer<br/>is the patch's path"]
+    FIX --> EDIT
+    VAL -->|"none"| DRY{"<b>dry_run_draft</b><br/>safe steps sent, the rest rendered:<br/>do the mappings fit what came back?"}
+    DRY -->|"no"| FIX
+    DRY -->|"yes"| REV["<b>a person reviews and publishes</b><br/>the diff, the rendered side effect,<br/>what's new<br/><i>the agent has no publish tool</i>"]
+
+    VAL -.->|"returned as a protocol error"| LOST["the model may never see it"]
+    EDIT -.->|"a concurrent human edit,<br/>or a test op that no longer matches"| REF["the patch fails whole,<br/>instead of losing an edit<br/>or landing on a step that moved"]
+    DRY -.->|"a step nobody has vouched for"| FAILD["fail the dry-run<br/>rather than guess"]
+    REV -.-> STAMP["intent: only the person can check it,<br/>and only if they read (§7.9)"]
+
+    style REV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LOST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style STAMP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 7.7 Dry-run: the agent's ground truth
 
@@ -873,6 +932,28 @@ not requested in the prompt.
 > a person publish it. So for a builder, Meta's "requires supervision" lands in one place: the
 > publish click. That's why rubber-stamped approval, below, isn't a footnote. It's the control
 > the whole design leans on.
+
+```mermaid
+flowchart LR
+    subgraph SESS["the agent's drafting session"]
+        direction TB
+        SA["[A] reads API descriptions<br/>someone else wrote"]
+        SC["[C], weakly: writes drafts,<br/>which don't run<br/><i>no credentials, no way to send anything</i>"]
+    end
+    SESS --> CLICK{"<b>the publish click</b><br/>a person"}
+    CLICK --> RUNS
+    subgraph RUNS["the published workflow, on every run"]
+        direction TB
+        RA["[A] reads upstream responses"]
+        RB["[B] runs with the user's connections"]
+        RC["[C] posts to the CRM"]
+    end
+    CLICK -.-> STAMP["rubber-stamped approval:<br/>a user blindly confirming,<br/>and all three go live"]
+
+    style CLICK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style STAMP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style RUNS fill:transparent,stroke:#ff8fa3,stroke-width:2px
+```
 
 ### Scoped permissions
 

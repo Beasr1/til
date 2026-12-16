@@ -51,6 +51,21 @@ after a repeat. This isn't theoretical: Böck, Zauner, Devlin, Somorovsky and Jo
 TLS servers on the internet repeating GCM nonces and forged content into their connections
 ([Nonce-Disrespecting Adversaries, USENIX WOOT 2016](https://www.usenix.org/conference/woot16/workshop-program/presentation/bock)).
 
+```mermaid
+flowchart TD
+    R["<b>same key + same nonce</b><br/>on two messages"]
+    R -->|confidentiality| KS["same keystream"]
+    KS --> CF["c1 XOR c2 = p1 XOR p2<br/><i>the keystream cancels out</i>"]
+    CF --> P2["<b>attacker reads p2</b><br/>from a known or guessed p1<br/><i>no key involved</i>"]
+    R -->|"integrity — worse"| HS["attacker solves for the secret<br/>value the tag is computed with<br/><i>SP 800-38D: the hash subkey</i>"]
+    HS --> FG["<b>attacker forges tags</b><br/>for messages of their choosing"]
+    FG -.-> WOOT["seen on real TLS servers:<br/>Nonce-Disrespecting Adversaries, 2016"]
+
+    style R fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style P2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 2.3 Random nonces or counters
 
 There are two ways to keep nonces unique, and each has a failure mode.
@@ -119,6 +134,26 @@ the server recognises them as the last request it accepted and answers again wit
 it twice. That's the same idempotency idea as in
 [api-orchestration file 04](../api-orchestration/04-retries-idempotency-and-durability.md), done
 at the crypto layer.
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: message 4
+    Note over S: accepts it, runs the operation
+    S--xC: reply lost
+    alt retry sealed afresh as message 5
+        rect rgba(255, 143, 163, 0.18)
+        C->>S: message 5, same request
+        Note over S: a new message — runs the operation twice
+        end
+    else retry is the identical bytes
+        rect rgba(149, 213, 178, 0.18)
+        C->>S: message 4 again, same counter and nonce
+        Note over S: recognises the last request it accepted<br/>answers again without running it twice
+        end
+    end
+```
 
 ## 2.5 Associated data: binding context
 

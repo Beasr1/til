@@ -154,6 +154,20 @@ That's the property to remember: **add a variant, and the compiler lists every `
 that has to change.** In Go, adding a constant to an `iota` block silently falls through
 every `switch` that lacked a `default`, or silently takes the `default`.
 
+```mermaid
+flowchart LR
+    subgraph RS["Rust: enum Conn, data inside each variant"]
+        direction TB
+        RA["add a variant"] --> RB["<b>doesn't compile</b><br/>E0004: non-exhaustive patterns<br/><i>the compiler lists every match<br/>that has to change</i>"]
+    end
+    subgraph GO["Go: iota constants plus a State field"]
+        direction TB
+        GA["add a constant"] --> GB["<b>compiles</b><br/>every switch without a default<br/>silently falls through,<br/>or silently takes the default"]
+    end
+    style RB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The two enums you'll use more than any others are in the standard library:
 
 ```rust
@@ -198,6 +212,18 @@ can contain as many binary crates as you like, but at most only one library crat
 | proxy.golang.org | crates.io | The default registry |
 | `go.sum` | `Cargo.lock` | Different jobs, see below |
 | Minimal version selection | Newest compatible version | See below |
+
+```mermaid
+flowchart TD
+    PKG["<b>package</b><br/>a directory with a Cargo.toml<br/><i>Go's nearest: a module, go.mod</i>"]
+    PKG --> LIB["<b>library crate</b><br/>the lib.rs tree<br/><i>at most one per package</i>"]
+    PKG --> BIN["<b>binary crates</b><br/>each binary is its own crate<br/><i>as many as you like</i>"]
+    LIB --> MOD["<b>modules</b>, a tree declared in code<br/>with mod name#59;<br/><i>Go's nearest: a package, one directory</i>"]
+    BIN --> MOD
+    MOD -.-> NOTE["a file isn't part of the build<br/>until some module declares it"]
+    style MOD fill:#264653,stroke:#8ecae6,color:#fff
+    style NOTE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 The last two rows matter when you upgrade things. Go uses **minimal version selection**:
 it builds with the *lowest* version that satisfies every `go.mod` in the graph

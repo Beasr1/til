@@ -40,6 +40,21 @@ Two rows deserve a second look:
   it from the shared library. Shared code shares its bugs. That cuts both ways: one copy of a
   bug is also one place to fix it.
 
+```mermaid
+flowchart LR
+    LIB[("the shared networking and<br/>cryptography library")]
+    LIB -->|"one commit"| AND["Android"]
+    LIB -->|"a different commit"| IOS["iOS"]
+    LIB -->|"an older one"| WEB["Web"]
+    AND -.-> V["<b>no two ran the same version</b><br/>sharing source isn't sharing behaviour"]
+    IOS -.-> V
+    WEB -.-> V
+    LIB -.-> BUG["<b>no HTTP timeout, on all three</b><br/>shared code shares its bugs,<br/>and one copy is one place to fix it"]
+
+    style V fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BUG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 1.2 Where drift lives
 
 Drift collects wherever the same behaviour is written more than once, or the same code is
@@ -108,6 +123,24 @@ the boundary itself, which has its own class of bugs ([file 03](03-crossing-the-
 > who know the core language). Sharing pays when identical behaviour is the product, such as a
 > protocol, a regulated flow or a security check, and the team can carry the overhead. It
 > loses when platform idiom is the product and the shared part is thin.
+
+```mermaid
+flowchart TD
+    subgraph COSTS["the real comparison: two kinds of cost"]
+        direction LR
+        DR["<b>drift</b><br/>behaviour that differs,<br/>found by users and support"]
+        OV["<b>overhead</b><br/>build systems, bindings, tooling,<br/>people who know the core language"]
+    end
+    COSTS --> Q{"what is the product?"}
+    Q -->|"identical behaviour: a protocol,<br/>a regulated flow, a security check"| T{"can the team<br/>carry the overhead?"}
+    T -->|yes| PAY["<b>sharing pays</b>"]
+    T -->|no| DBX["the overhead can cost more<br/>than writing the code twice<br/><i>Dropbox's conclusion</i>"]
+    Q -->|"platform idiom,<br/>and the shared part is thin"| LOSE["<b>sharing loses</b>"]
+
+    style COSTS fill:transparent,stroke:#ffb703,stroke-width:2px
+    style PAY fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LOSE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 1.5 The model
 

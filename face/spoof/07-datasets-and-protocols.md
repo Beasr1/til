@@ -117,6 +117,18 @@ any attack that fooled them is now labelled genuine in your test set. It's a *us
 baseline for measuring disagreement, but it is not ground truth, and the difference matters
 when you report.
 
+```mermaid
+flowchart TD
+    PROD["production captures"] --> INC{"your existing system<br/>or incumbent vendor"}
+    INC -->|rejected| GONE["never reach the set<br/><i>you only have captures<br/>that already passed</i>"]
+    INC -->|passed| SET["labelled <b>bona fide</b><br/>because the incumbent passed them"]
+    SET -.-> BLIND["<b>any attack that fooled the incumbent<br/>is now labelled genuine</b><br/>— you've inherited its blind spots"]
+    SET --> USE["a useful baseline for<br/>measuring <b>disagreement</b> —<br/>not ground truth"]
+
+    style BLIND fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style USE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 **Capture quality distribution should match production.** A test set of well-lit,
 well-framed images will overstate your performance. Include the dim, the blurry, the
 badly-framed, in the proportions you actually see.

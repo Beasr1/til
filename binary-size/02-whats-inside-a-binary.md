@@ -50,6 +50,17 @@ and listed with `llvm-size -A` (sections over 2 KB):
 
 The file is 522,056 bytes. A third of it, `.symtab` and `.strtab`, is never loaded.
 
+```
+  the word-counter's release build, 522,056 bytes, to scale
+
+  ├──────────── the rest of the file ────────────┤├──── never loaded ────┤
+  ████████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░░░░
+  .text 245,232 · .eh_frame 33,984 ·               .strtab 98,058
+  .rodata 20,864 · .rela.dyn 11,280 · …            .symtab 74,688
+  the allocated sections: mapped when it runs      not allocated: tools only
+                                                   ← strip removes these
+```
+
 The System V ABI's descriptions are short and worth knowing by heart. `.rodata` holds
 "read-only data that typically contribute to a non-writable segment in the process image".
 `.bss` holds "uninitialized data that contribute to the program's memory image. By
@@ -80,6 +91,18 @@ size of release binaries considerably"
 > so writing `strip = "none"` looks like restating the default. It isn't. On the
 > word-counter, the release build is 522,056 bytes with `strip` unset and 4,569,592 bytes
 > with `strip = "none"` written out: the standard library's debug information comes back.
+
+```mermaid
+flowchart TD
+    P{"[profile.release],<br/>debug = false. What does<br/>it say about strip?"}
+    P -->|"nothing: strip is unset"| U["since Cargo 1.77, implies<br/>strip = #quot;debuginfo#quot;"]
+    U --> S1["<b>522,056 bytes</b><br/>the standard library's<br/>debug information removed"]
+    P -->|"strip = #quot;none#quot;, written out<br/><i>looks like restating the default</i>"| N["nothing is stripped"]
+    N --> S2["<b>4,569,592 bytes</b><br/>the standard library's<br/>debug information comes back"]
+
+    style S1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style S2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 2.4 Symbols
 
@@ -130,6 +153,20 @@ the user's.
 > or archives files without a build ID, so nobody can prove which debug file matches which
 > binary. Get the archive right first. Then strip without a second thought.
 
+```mermaid
+flowchart TD
+    B["release build"] --> SH["<b>stripped binary</b>, shipped<br/>build ID in an allocated note section:<br/>it survives stripping"]
+    B --> AR[("unstripped copy or separate<br/>debug file, archived<br/>under its build ID")]
+    SH --> CR["crash report from the field:<br/>raw addresses + the build ID"]
+    CR --> SYM["symbolication tool looks up<br/>the debug file by build ID"]
+    AR --> SYM
+    SYM --> OUT["<b>function names and lines</b>"]
+    B -.-> FAIL["archive nothing, or files without a build ID:<br/><b>nobody can prove which debug file<br/>matches which binary</b>"]
+
+    style OUT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 2.6 Unwind tables
 
 When Rust panics (or C++ throws), the runtime walks back up the stack, running destructors
@@ -167,6 +204,24 @@ word-counter ([file 05](05-dependencies.md)) brings Unicode tables, and the bina
 relocation section goes from 7,632 bytes to 170,976, about 7,100 entries. `.data.rel.ro`
 goes from 5,928 to 143,192 bytes. Those tables cost three times over: the data, the
 pointers to it, and the relocations for the pointers.
+
+```
+  one entry in a table of pointers, in a position-independent 64-bit ELF library
+
+  .rodata        the data itself, which the pointer points at
+
+  .data.rel.ro   ┌────────┐
+                 │   8 B  │  the pointer: the loader writes the real address,
+                 └────────┘  then makes it read-only
+
+  .rela.dyn      ┌────────┬────────┬────────┐
+                 │   8 B  │   8 B  │   8 B  │  one Elf64_Rela, 24 bytes: "at this offset,
+                 └────────┴────────┴────────┘  write the load address plus this addend"
+
+  a table of 7,000 pointers     56 KB of pointers  +  168 KB of relocations
+  adding regex's Unicode tables .data.rel.ro    5,928 → 143,192 bytes
+                                .rela.dyn       7,632 → 170,976 bytes, about 7,100 entries
+```
 
 There are compact encodings for relocations (RELR and Android's APS2), covered in
 [file 04 §4.9](04-compiler-and-linker-settings.md#48-packed-relocations). They shrink

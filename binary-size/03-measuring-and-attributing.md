@@ -19,6 +19,16 @@ The package level is the one people skip, and it's the one that finds the bigges
 [File 06](06-assets-fonts-and-models.md) is about a mobile package where 48 MB of fonts
 nobody drew sat next to a 25 MB native library that everyone was trying to shrink.
 
+```mermaid
+flowchart LR
+    PK["<b>package</b><br/>which file in the APK, AAR,<br/>IPA or web bundle?"] -->|"tells you which<br/>file to open"| SE["<b>section</b><br/>code, data, unwind tables,<br/>relocations or symbols?"]
+    SE -->|"tells you which<br/>kind of bytes"| SY["<b>symbol</b><br/>which function,<br/>which crate?"]
+    PK -.-> W["the level people skip,<br/>and the one with the biggest wins:<br/>48 MB of fonts nobody drew"]
+
+    style PK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style W fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 3.2 Measure what ships
 
 Compress your build the way the channel will, and report that. Here's the word-counter from
@@ -105,6 +115,23 @@ The program's own code is 1.2 %. `gimli`, `addr2line`, `rustc_demangle` and `min
 are the standard library's backtrace symboliser, the code that turns addresses into
 function names when a panic prints a stack trace. Together they're 31 % of this program
 ([file 05 §5.4](05-dependencies.md#54-the-standard-library-is-a-dependency-too)).
+
+```
+  the word-counter's sized symbols by crate, fat LTO      ◆ = the backtrace symboliser
+
+  core                     █████████████████████████▊  25.7 %
+  std                      ████████████████████████▏   24.1 %
+  gimli                 ◆  ██████████████▍             14.4 %
+  rustc_demangle        ◆  ████████▌                    8.5 %
+  libunwind                ██████                       6.0 %
+  addr2line             ◆  ████▏                        4.1 %
+  miniz_oxide           ◆  ███▉                         3.9 %
+  alloc                    ███▌                         3.5 %
+  C runtime, builtins      ██▊                          2.8 %
+  sizelab (the program)    █▎                           1.2 %
+
+  ◆ together: 31 %. The program's own code: 1.2 %
+```
 
 ## 3.5 Why attribution is approximate
 

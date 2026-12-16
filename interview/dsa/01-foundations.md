@@ -181,6 +181,18 @@ slices and grows large ones by about 1.25× (`nextslicecap` in
 at Go 1.24.4, then rounded up to an allocator size class). Growing by a *constant amount*,
 say 100 slots each time, is what breaks the result: that's O(n²) total, O(n) amortised.
 
+```mermaid
+flowchart LR
+    FULL["array full:<br/>allocate a bigger block,<br/>copy everything across"] --> HOW{"how much bigger?"}
+    HOW -->|"a constant factor above 1<br/>×2, or about ×1.25 for<br/>Go's large slices"| GEO["copies form a geometric series<br/>1 + 2 + 4 + 8 + … &lt; 2n<br/>→ O(n) for n appends"]
+    HOW -->|"a constant amount<br/>say 100 slots each time"| LIN["O(n²) for n appends"]
+    GEO --> OK1(["<b>O(1) amortised</b>"])
+    LIN --> BAD1(["<b>O(n) amortised</b>"])
+
+    style OK1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > **Rule of thumb for interviews:** say "amortised O(1)" for append/push and for hash-map
 > insert. If asked "but what's the worst single call?", it's O(n), and saying so unprompted
 > is a good sign.
@@ -195,6 +207,19 @@ conventions cause confusion:
 - **The call stack counts.** A recursive DFS on a tree of height h uses O(h) stack frames
   even though you never allocated anything explicitly. On a degenerate tree that's a
   straight line, h = n.
+
+```
+balanced: depth O(log n)              degenerate, a straight line: depth n
+
+          ●                             ●           frame 1
+        /   \                            \
+      ●       ●                           ●         frame 2
+     / \     / \                           \
+    ●   ●   ●   ●                           ●       frame 3
+                                             ⋮
+one frame per level on the deepest path       ●     frame n
+                                      all n frames alive at once at the bottom
+```
 
 That second point is more than bookkeeping, because stacks are small and their limits differ
 by language:

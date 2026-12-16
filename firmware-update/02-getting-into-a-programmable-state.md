@@ -91,6 +91,31 @@ Three consequences of that mechanism, none obvious:
 > a run-time DFU interface (class `FE`/`01`/`01`) on the device as it normally appears, or
 > nothing at all.
 
+```mermaid
+sequenceDiagram
+    participant H as host
+    participant A as application
+    participant B as bootloader
+    alt run-time DFU interface, class FE/01/01
+        H->>A: DFU_DETACH, wTimeout
+        alt bitWillDetach set
+            Note over A,B: the device generates the detach-attach sequence itself
+            Note over H: the host must not issue a reset
+        else bitWillDetach clear
+            Note over A: starts a wDetachTimeOut timer. If it expires first, back to normal
+            H->>A: USB reset, before the timer expires
+        end
+    else no run-time DFU interface
+        H->>A: vendor command over a channel it already speaks, e.g. CDC ACM
+        A->>A: write a magic value, reset itself
+        rect rgba(255, 143, 163, 0.18)
+        Note over H,A: often no acknowledgement: it is rebooting. Not a failure
+        end
+        Note over B: sees the magic, stays in upgrade mode
+    end
+    B-->>H: enumerates in DFU mode
+```
+
 ## The bootloader is a different USB device
 
 Whichever route you took, the device that comes back is not the one that left. DFU 1.1
@@ -188,6 +213,18 @@ bootloader to *leave* — and it should do so on the error path, not just the ha
 update that aborts after the reboot but before any write should put the device back where
 it found it. Otherwise "the update failed safely" and "the device works" are two different
 statements.
+
+```mermaid
+flowchart TD
+    CMD["host sends the reboot command"] --> BL["device obeys:<br/><b>now in its bootloader</b>"]
+    BL --> FIND{"host finds it?"}
+    FIND -->|"no: wrong driver bound,<br/>serial number missing,<br/>timeout too short"| STUCK["host reports a clean failure, gives up<br/><b>device stuck in upgrade mode</b><br/>nothing erased, not doing its job"]
+    FIND -->|yes| UPD["update proceeds"]
+    UPD -->|"aborts before any write"| LEAVE["error path tells the bootloader to leave<br/><b>device back where it was found</b>"]
+
+    style STUCK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LEAVE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Check yourself
 

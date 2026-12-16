@@ -105,6 +105,24 @@ somewhere you haven't navigated to.
 This is why "the card doesn't support it" is almost always premature. The card supports a
 command *in a context*, and the status word is usually telling you the context is wrong.
 
+```mermaid
+sequenceDiagram
+    participant T as terminal
+    participant C as card
+    Note over T,C: the card never initiates — every exchange is a command, then a response ending SW1 SW2
+    rect rgba(255, 143, 163, 0.18)
+    T->>C: READ BINARY
+    C-->>T: 6D 00 — instruction not supported
+    Note over T,C: no application selected yet — a statement about the context
+    end
+    T->>C: SELECT the application
+    C-->>T: 90 00
+    rect rgba(149, 213, 178, 0.18)
+    T->>C: READ BINARY — the same APDU
+    C-->>T: data, then 90 00
+    end
+```
+
 ### The one to be careful with
 
 `63 CX` and `63 00` are different from all the others: they mean something was **checked

@@ -249,6 +249,18 @@ throttled for the rest, which shows up as latency spikes with low average CPU. T
 one reason a Go runtime that sizes `GOMAXPROCS` to the CPU limit helps
 ([go-services file 01](../../go-services/01-how-a-go-service-runs.md#goroutines-and-the-scheduler)).
 
+```
+         one period (default 100 ms)                     the next period
+        ├───────────────────────────────────────────────┼───────────────────────
+ runs?  │██████████████│░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│██████████████│░░░░░░░░
+        └──────┬───────┴───────────────┬────────────────┴──────┬───────┘
+               │                       │                       │
+   many busy threads burn    throttled: nothing runs    quota replenished,
+   the whole quota early     until the next period      and the same again
+
+ the average CPU looks low; a request arriving in ░░░ waits → a latency spike
+```
+
 ## Asked in interviews
 
 - "Compare FCFS, SJF, RR and priority scheduling." → §3.7

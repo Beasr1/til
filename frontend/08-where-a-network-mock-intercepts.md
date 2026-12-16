@@ -151,6 +151,24 @@ So "silent for one turn after it starts reading" stands in for "speaks a server-
 That guess is right for a database driver. The next section is about the HTTP clients it was
 wrong for.
 
+```mermaid
+flowchart TD
+    C["a connection opens<br/><i>the socket is held PENDING</i>"] --> FIRST{"what does the client do first?"}
+    FIRST -->|"writes"| HTTP{"does the first chunk start<br/>with an HTTP method?"}
+    FIRST -->|"starts reading,<br/>writes nothing"| SI["wait one setImmediate"]
+    SI --> LATE{"written by then?"}
+    LATE -->|yes| HTTP
+    LATE -->|no| GUESS["<b>PASSTHROUGH</b><br/>a guess: it speaks server-first<br/><i>the rule before 0.45.12</i>"]
+    HTTP -->|no| PT["PASSTHROUGH<br/>to the real network"]
+    HTTP -->|yes| OWN{"does an interceptor own the initiator?<br/><i>taken from the request context</i>"}
+    OWN -->|"yes: http.ClientRequest,<br/>Request …"| MSW["<b>handed to MSW</b><br/>its handler's response<br/>CLAIMS the socket"]
+    OWN -->|"no: e.g. a fetch saved<br/>before the patch"| NEVER["never reaches MSW"]
+
+    style MSW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GUESS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NEVER fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 8.4 The race
 
 Whether an HTTP client beats the check depends on when it writes. Undici (v8.9.0, the version
@@ -284,6 +302,21 @@ connection depended on what else was in flight, what had just been aborted and h
 had sat idle, and whether the client wrote in time depended on how busy the loop was. A lone run
 and a full suite on a loaded machine differ in all of those.
 
+```mermaid
+flowchart TD
+    REQ["a request from the code under test"] --> NEW{"does it need a <b>new</b> connection?"}
+    NEW -->|"no: it rides a kept-alive connection<br/>the mock has already claimed"| SAFE["never meets the check"]
+    NEW -->|yes| LATE{"does undici write before<br/>the one setImmediate runs?"}
+    LATE -->|"yes: e.g. a GET,<br/>or a small JSON body"| MOCK["detected as HTTP, mocked"]
+    LATE -->|"no: a body from a stream,<br/>or a connection left idle<br/>after an abort"| ESC["<b>passthrough:<br/>the request escapes</b>"]
+    NEW -.-> N1["depends on what else is in flight,<br/>what was just aborted,<br/>how long the pool sat idle"]
+    LATE -.-> N2["depends on how busy the loop is"]
+
+    style SAFE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style MOCK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ESC fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 **What happens after the passthrough.** The interceptor opens a real connection to wherever the
 client was going: `localhost:3000`. Both addresses refuse, the interceptor forwards that error to
 the client's socket, the socket closes, and whatever request undici has on it fails with
@@ -405,6 +438,28 @@ agent opens for the request (e.g. in "createConnection") shares its context and 
 too: nothing tells it apart from the request's own connection at this point." A server-first
 connection opened from inside a request's context now waits instead of passing through. The
 maintainers chose that over guessing.
+
+```mermaid
+flowchart LR
+    S["a connection still silent<br/>after the client starts reading"]
+    subgraph OLD["before 0.45.12"]
+        direction TB
+        O1["one setImmediate,<br/>still no bytes"] --> O2["<b>passthrough</b><br/>right for a database driver,<br/>wrong for an HTTP client<br/>that writes late"]
+    end
+    subgraph NEW["0.45.12"]
+        direction TB
+        N1{"connectionRequestContext<br/>!== undefined?"}
+        N1 -->|"yes: opened by an<br/>intercepted HTTP client"| N2["<b>keep it pending</b><br/>for the write, however late"]
+        N1 -->|"no: e.g. a database driver"| N3["the old rule:<br/>passthrough after one setImmediate"]
+    end
+    S --> OLD
+    S --> NEW
+    N2 -.-> COST["what it gives up: a server-first<br/>connection opened inside a request's<br/>context now waits too"]
+
+    style O2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style COST fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 Getting the fix needs care with version ranges. `msw` 3.0.7 declares
 `"@mswjs/interceptors": "^0.45.11"`. Below 1.0, a caret range allows patch updates only:

@@ -24,6 +24,20 @@ The two ways this shows up are mirror images:
 The wrong assumption underneath both is that the decoder will tell you when the
 payload doesn't match your type. Most decoders are built to do the opposite.
 
+```mermaid
+flowchart TD
+    UP["an upstream renames a field,<br/>or quietly stops sending it"] --> DEC["your decoder<br/><b>doesn't complain</b>"]
+    DEC --> Z["the struct field is left<br/>at its <b>zero value</b>"]
+    Z --> Q{"what does zero<br/>mean to your code?"}
+    Q -->|"no record"| REJ["<b>mass rejections</b><br/>every valid customer fails"]
+    Q -->|"fine"| PASS["<b>false passes</b><br/>a check that is no longer<br/>looking at anything"]
+    Z -.-> LOG["every record gets the same answer,<br/>and nothing in the logs says why"]
+
+    style DEC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style REJ fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style PASS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## What decoders actually do
 
 Here is the behaviour of four common JSON decoders for the situations that matter.
@@ -266,6 +280,18 @@ how a bug becomes a de facto standard. Every failure in this chapter is a field
 the reader relied on going missing or changing shape, which is the RFC's
 territory, not Fowler's.
 
+```mermaid
+flowchart TD
+    F{"does the reader<br/>rely on this field?"}
+    F -->|"no: a field you don't read"| TR["<b>Tolerant Reader</b>, Fowler<br/>ignore it, so the provider<br/>can add things"]
+    F -->|"yes, and it's gone missing<br/>or changed shape"| RFC["<b>RFC 9413</b><br/>don't accept it silently:<br/>that's how a bug becomes<br/>a de facto standard"]
+    RFC -.-> HERE["every failure in this<br/>chapter is on this side"]
+
+    style TR fill:#264653,stroke:#8ecae6,color:#fff
+    style RFC fill:#4a2545,stroke:#e0aaff,color:#fff
+    style HERE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 What that gives you in practice:
 
 | Where | Unknown keys | Fields the decision depends on | Type mismatches |
@@ -294,6 +320,17 @@ into `254.0`: Rust's serde_json, for instance, writes an `f64` of 254 as
 exactly right.
 Go and serde both refuse `254.0` for an integer field; nlohmann/json accepts it
 and would just as silently truncate `254.7`.
+
+```mermaid
+flowchart LR
+    I["the producer sends<br/>the integer 254"] --> RE["on the way, a re-encoder<br/>holds it as a <b>float</b><br/><i>serde_json writes an f64<br/>of 254 as 254.0</i>"]
+    RE --> OUT["it arrives as <b>254.0</b><br/>numerically exactly right"]
+    OUT --> STRICT["Go, serde:<br/>integer field <b>refuses it</b>"]
+    OUT --> NL["nlohmann/json: accepts it<br/><i>and would silently<br/>truncate 254.7</i>"]
+
+    style STRICT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style NL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 Two related shape changes come from Go's encoder:
 
@@ -446,6 +483,17 @@ one place.** A label like `"Gold member"` is written for people: it gets transla
 reworded and recased. If a machine code is on offer, use it. If a label is all
 there is, trim and case-fold it in a single helper that every code path calls, so
 two paths can't disagree about whether `"Gold"` and `"GOLD"` match.
+
+```mermaid
+flowchart TD
+    W["a status integer<br/>from the wire"] --> SW{"switch"}
+    SW -->|"a value mirrored as<br/>a named constant"| KN["its outcome"]
+    SW -->|"a value this build<br/>has never heard of"| UN["<b>explicit unknown branch</b><br/>if it gates an action:<br/><b>not success</b>"]
+    SW -.->|"no unknown branch"| FALL["falls through to the first case<br/>or the success path:<br/><b>a silent misbehaviour</b>"]
+
+    style UN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ```go
 // WidgetStatus mirrors the status integers a third-party checkout widget posts.

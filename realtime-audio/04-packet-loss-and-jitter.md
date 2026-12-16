@@ -70,6 +70,18 @@ audio, it usually doesn't work, and with TCP it makes things worse.
 > statement is: **never block the stream on a retransmission; a late copy may be used if
 > it beats the playout deadline.**
 
+```mermaid
+flowchart TD
+    L["a packet is lost<br/><i>noticed, at the earliest, when a<br/>later packet arrives without it</i>"]
+    L --> Q{"does one round trip fit inside<br/>the slack your jitter buffer gives you?"}
+    Q -->|"yes: e.g. a 20 ms round trip,<br/>a 60 ms jitter buffer"| NACK["<b>selective re-request (NACK)</b><br/>use the copy only if it beats<br/>the playout deadline"]
+    Q -->|no| CON["conceal it<br/><i>the copy would arrive after<br/>its moment was played</i>"]
+    L -.->|"always wrong"| TCP["<b>reliable in-order delivery, as TCP does</b><br/>one lost segment holds back every later packet:<br/>each loss becomes a freeze, then a burst"]
+
+    style NACK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TCP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 4.3 Sequence numbers and timestamps
 
 To repair the stream, the receiver needs two facts about each packet: **where it goes in
@@ -201,6 +213,26 @@ additional delay, on average."
 | **Gap at playout time** | Nothing for this slot → ask the decoder to conceal (§4.6), or use FEC from the next packet if it's here (§4.7) |
 | **Far-future packet** | Sequence number jumps by thousands → a sender restart or garbage; follow RFC 3550 A.1 rather than inserting it |
 | Buffer full | Something upstream is badly wrong; NetEq's answer is to "discard all the existing packets (this should be rare)" |
+
+The §4.1 packets through a buffer with the 60 ms target from §4.2's example:
+
+```
+sent        1     2     3     4     5     6
+          ──┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼──► ms
+            0    20    40    60    80    100   120   140   160   180
+
+            arrive unevenly, out of order: 1, 2, 4, 3, 5, 6 (§4.1)
+            each waits in the buffer, slotted back into timestamp order
+
+played                        1     2     3     4     5     6
+          ──┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼─────┼──► ms
+            0    20    40    60    80    100   120   140   160   180
+            └───── 60 ms ─────┘
+            target delay: each packet plays at its timestamp + 60 ms, evenly spaced
+
+            3, overtaken by 4: harmless if it arrives before its playout time (100 ms)
+            anything arriving after its playout time: LATE, dropped, already concealed
+```
 
 ### Fixed versus adaptive
 
@@ -351,6 +383,20 @@ That last sentence has a latency consequence: **FEC only helps if N+1 has arrive
 time N must be played**, so the jitter buffer must be at least one frame deeper than it
 otherwise would be. FEC also only covers *isolated* losses; lose N and N+1 together and
 N's redundancy went down with N+1.
+
+```mermaid
+flowchart TD
+    G["slot N comes up empty at playout"]
+    G --> Q{"is packet N+1 already<br/>in the jitter buffer?"}
+    Q -->|yes| FEC["decode N+1 with fec = true,<br/>exactly one frame's duration<br/><i>recovers N from its LBRR data</i>"]
+    FEC --> NXT["then decode N+1 normally"]
+    FEC -.->|"no LBRR data:<br/>decoded as if lost"| PLC
+    Q -->|no| PLC["<b>PLC</b>: decode an empty packet,<br/>asking for exactly the missing duration"]
+    G -.-> SKIP["<b>skip the decoder call</b><br/>the next real packet decodes against stale state:<br/>a glitch on recovery as well as the gap"]
+
+    style FEC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style SKIP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 **DRED.** libopus 1.5 added Deep REDundancy, which can carry "up to 1 second" of
 low-quality redundancy in each packet for "12-32 kb/s overhead", to survive burst loss. At

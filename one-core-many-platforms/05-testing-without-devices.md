@@ -68,12 +68,37 @@ production, accepting malformed requests or never returning the awkward error, p
 that production then fails. The stub should be as strict as the real server and as awkward,
 including its quirks.
 
+```mermaid
+flowchart LR
+    FX[("<b>shared fixtures</b><br/>byte-exact request and response<br/>pairs, in the repository")]
+    FX --> ST["the stub's own tests"]
+    FX --> PT["the client's protocol tests"]
+    ST -.-> S1["the stub changes its encoding:<br/>a test fails on the stub's side"]
+    PT -.-> C1["the client changes its encoding:<br/>a test fails on the client's side"]
+    FX -.-> RULE["<b>exactly the contract</b><br/>as strict and as awkward as production,<br/>quirks included"]
+
+    style FX fill:#1b4332,stroke:#95d5b2,color:#fff
+    style RULE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ⚠️ Units and names are part of the contract. The stub could replay a server configuration
 recorded on one platform to another. One key was in milliseconds on Android and the web and in
 seconds on iOS, so an Android value of 150 replayed on iOS meant 150 seconds, and an iOS
 end-to-end test looped in one stage until the stub learned to convert that key. Drift from
 [file 01 §1.2](01-foundations.md#12-where-drift-lives) doesn't stay in the client; the test
 infrastructure inherits it.
+
+```mermaid
+flowchart TD
+    REC["a server configuration recorded on Android:<br/>one key = 150, in milliseconds"] --> REP["the stub replays it to iOS"]
+    REP --> IOS["iOS reads that key in seconds:<br/><b>150 seconds</b>"]
+    IOS --> LOOP["<b>an iOS end-to-end test loops<br/>in one stage</b>"]
+    LOOP -.->|"until"| FIX["the stub learned to<br/>convert that key"]
+
+    style IOS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LOOP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 5.4 Layers of tests
 

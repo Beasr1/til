@@ -49,6 +49,28 @@ And one where the data waits behind a second command:
 
 A card may chain: the response to `GET RESPONSE` can itself end in `61 XX`, and you loop.
 
+```mermaid
+flowchart LR
+    subgraph ONE["T=1 — block-oriented"]
+        direction TB
+        A1["command block"] --> A2["<b>one response block</b><br/>data and SW1 SW2 together"]
+    end
+    subgraph ZERO["T=0 — byte-oriented"]
+        direction TB
+        B1["command"] --> B2{"the card answers"}
+        B2 -->|"61 XX<br/>XX bytes waiting"| B3["GET RESPONSE<br/>00 C0 00 00 XX"]
+        B3 --> B2
+        B2 -->|"6C XX<br/>wrong Le"| B4["re-send the <b>same command</b><br/>with Le = XX"]
+        B4 --> B2
+        B2 -->|"data … 90 00"| B5["done"]
+    end
+    ZERO -.-> NOTE["61 XX and 6C XX are <b>not errors</b>:<br/>success, with a follow-up"]
+
+    style A2 fill:#264653,stroke:#8ecae6,color:#fff
+    style B2 fill:#4a2545,stroke:#e0aaff,color:#fff
+    style NOTE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## What goes wrong when software assumes T=1
 
 Every one of these is a real failure mode, and none of them looks like the cause:
@@ -88,6 +110,25 @@ send(apdu):
     while r.sw1 == 0x61:                    # more data waiting
         r += transmit(00 C0 00 00 r.sw2)
     return r
+```
+
+```mermaid
+flowchart LR
+    subgraph MANY["several transmit helpers"]
+        direction TB
+        H1["the debug pretty-printing path"] --> RD1[("reader")]
+        H2["the fast path"] --> RD1
+        H3["a discovery tool"] --> RD1
+    end
+    subgraph SINGLE["one function talks to the reader"]
+        direction TB
+        EV["everything else"] --> SEND["<b>send(apdu)</b><br/>handles 61 XX and 6C XX"]
+        SEND --> RD2[("reader")]
+    end
+    MANY -.-> SYM["each one independently forgets —<br/>a <b>different symptom</b> each,<br/>so they don't get fixed together"]
+
+    style SYM fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SEND fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 ## Two more T=0 consequences

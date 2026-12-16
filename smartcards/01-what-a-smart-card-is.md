@@ -18,6 +18,25 @@ holding the card can do something only the secret makes possible.
 That is a smart card: not a storage medium with a chip attached, but a **tamper-resistant
 computer that computes with a key it will not disclose**.
 
+```mermaid
+flowchart LR
+    subgraph STORE["a card with an identifier written on it"]
+        direction TB
+        D1["readable data<br/><i>a magnetic stripe: a few hundred bytes</i>"] --> V1["the verifier reads it"]
+        D1 --> A1["an attacker reads it too,<br/>and writes it onto a card of their own"]
+    end
+    subgraph CPU["a smart card"]
+        direction TB
+        V2["the verifier: sign this challenge"] --> K["the chip uses a secret<br/>it <b>will never emit</b>"]
+        K --> R2["an answer only the secret<br/>makes possible"]
+    end
+    A1 -.-> P1["possession of readable data<br/><b>proves nothing</b>"]
+    R2 -.-> P2["the verifier never learns the secret"]
+
+    style P1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style K fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > **Teacher's aside.** Almost every confusion about smart cards traces back to thinking of
 > them as storage. "Can I read the key off it?" — no, and if you could, the format would be
 > pointless. "Why is reading this file so slow?" — because you're talking to a
@@ -56,6 +75,18 @@ the card's anti-collision identifier.
 Because these are the reader's own feature, a reader that doesn't implement one answers
 "class not supported". That failure says nothing whatsoever about the card. It is a very
 easy mistake to read such a response as a property of the card in front of you.
+
+```mermaid
+flowchart LR
+    APP["your code<br/>Transmit"] --> RD{"the reader:<br/>one of its<br/>pseudo-APDUs?"}
+    RD -->|no| CARD["passed to the card,<br/>which answers"]
+    RD -->|"yes, and implemented"| OWN["the reader answers itself<br/><i>e.g. the anti-collision identifier</i>"]
+    RD -->|"yes, but this reader<br/>doesn't implement it"| CNS["<b>class not supported</b>"]
+    CNS -.-> TRAP["a fact about the <b>reader</b>,<br/>nothing about the card"]
+
+    style CNS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style TRAP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Contact and contactless
 

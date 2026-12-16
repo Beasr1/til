@@ -23,6 +23,28 @@ timestamps, and the message, as one blob.
 Diffs are *computed*, not stored. When git shows you what a commit "changed", it is
 comparing that commit's tree against its parent's tree, on the spot.
 
+```mermaid
+flowchart LR
+    T["<b>tree</b><br/><i>the whole snapshot</i>"]
+    P["<b>parent</b>"]
+    AU["<b>author</b><br/>+ timestamp"]
+    CO["<b>committer</b><br/>+ timestamp"]
+    MSG["<b>message</b>"]
+    H(["<b>the commit's name</b><br/>a61be947…<br/><i>one hash of all of it, together</i>"])
+
+    T --> H
+    P --> H
+    AU --> H
+    CO --> H
+    MSG --> H
+
+    H -.-> CH["change any one input<br/>→ a different hash"]
+    T -.-> DF["what it 'changed' is not stored:<br/>this tree vs the parent's tree,<br/>computed on the spot"]
+
+    style H fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 1.2 The three consequences
 
 **A commit cannot be edited.** Change the message and the hash changes. Change one
@@ -33,6 +55,21 @@ So `git commit --amend` does not amend anything. It builds a *new* commit and po
 branch at it. The old one is still on disk, unreferenced, until garbage collection gets it
 (§6). Same for rebase, same for `reset --hard`. Git almost never destroys; it stops
 pointing.
+
+```mermaid
+flowchart LR
+    BR["<b>the branch</b>"]
+    PREV["commit C<br/><i>the original</i>"]
+    NEW["<b>commit C′</b><br/>a new commit,<br/>a new hash"]
+    GC["still on disk, unreferenced —<br/>until garbage collection gets it"]
+
+    BR -.->|"before"| PREV
+    BR ==>|"after --amend"| NEW
+    PREV -.-> GC
+
+    style NEW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 **A branch is a pointer, not a container.** Literally:
 

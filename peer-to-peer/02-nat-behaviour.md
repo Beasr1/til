@@ -91,6 +91,26 @@ amount of sending tells you a port the NAT hasn't revealed.
 > broke hole punching. The common real-world combination, EIM with strict
 > filtering, gets you both.
 
+```mermaid
+flowchart LR
+    subgraph MAPG["Mapping: which external port does my packet leave from?"]
+        direction TB
+        EIM["<b>EIM</b><br/>the same port for every destination"]
+        EDM["<b>EDM</b> (ADM, APDM)<br/>the port depends on the destination"]
+    end
+    subgraph FILG["Filtering: which inbound packets may use the mapping?"]
+        direction TB
+        FIL["<b>EIF / ADF / APDF</b><br/>anyone / an IP I've sent to /<br/>exactly the IP:port I've sent to"]
+    end
+    EIM -.-> W1["the address STUN saw is the<br/>address the peer sees:<br/>tell the peer where to send"]
+    EDM -.-> W2["<b>the hard obstacle</b><br/>no amount of sending reveals<br/>a port the NAT hasn't revealed"]
+    FIL -.-> W3["<b>the easier obstacle</b><br/>hole punching answers it by sending<br/><i>and it alone decides what gets in</i>"]
+
+    style W1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style W2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style W3 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 2.3 The old names, and where they mislead
 
 You'll meet four older names everywhere: in Stack Overflow answers, in game
@@ -125,6 +145,14 @@ also shows the problems with the old scheme:
    happens not to matter, which is how wrong labels survive.
 4. **The names are UDP-only.** RFC 3489 classified UDP behaviour. A NAT can treat
    TCP quite differently (RFC 5382).
+
+Problem 1 on both axes: the four old names cover four cells of the grid.
+
+| Mapping ↓ · Filtering → | EIF | ADF | APDF |
+|---|---|---|---|
+| **EIM** ("easy") | Full cone | Restricted cone | Port-restricted cone |
+| **ADM** ("hard") | *no name* | *no name* | *no name* |
+| **APDM** ("hard") | *no name* | *no name* | Symmetric |
 
 > ⚠️ **A "NAT type" test result is a snapshot.** Tools that print "your NAT type:
 > port-restricted cone" ran a few probes against a couple of servers at one
@@ -176,6 +204,31 @@ suggest. iroh, as one data point, sends a keepalive on any path idle for 5
 seconds and gives up on a path after 15 seconds of silence
 (`iroh/src/socket.rs:109` and `:117` at tag v1.3.0), and its deployment guide
 asks network administrators for a UDP idle timeout of at least 30 seconds.
+
+```mermaid
+sequenceDiagram
+    participant A as Peer A (inside)
+    participant N as NAT A
+    participant B as Peer B
+    A->>N: packet out: creates or refreshes the mapping
+    N->>B: delivered
+    B->>N: reply
+    N->>A: matches the mapping: delivered
+    alt A sends keepalives well inside the timeout (iroh: every 5 s)
+        rect rgba(149, 213, 178, 0.18)
+        A->>N: keepalive: outbound, so it refreshes the mapping (REQ-6)
+        B->>N: next packet
+        N->>A: still matches: delivered
+        end
+    else A sends nothing for longer than the timeout (design for ~30 s)
+        rect rgba(255, 143, 163, 0.18)
+        Note over N: mapping deleted
+        B->>N: next packet
+        Note over N: hits nothing: dropped
+        Note over B: sees silence, not an error
+        end
+    end
+```
 
 Two consequences follow:
 

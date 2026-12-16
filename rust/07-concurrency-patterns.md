@@ -95,6 +95,20 @@ The `enum` makes the command set closed, so adding a command shows you every pla
 must handle it. And the task's loop ends by itself when the last `Sender` is dropped,
 with no `close` to coordinate.
 
+```mermaid
+sequenceDiagram
+    participant M as main (holds tx)
+    participant S as store task (owns the map)
+    M->>S: mpsc: Command::Set with key, value
+    Note over S: map.insert, no lock, one owner
+    M->>S: mpsc: Command::Get with key and reply, a oneshot Sender
+    S-->>M: oneshot: the value, if any
+    Note over M: answer.await gets it
+    rect rgba(149, 213, 178, 0.18)
+    Note over M,S: last Sender dropped, rx.recv() returns None, the loop ends by itself
+    end
+```
+
 When to prefer this over `Arc<Mutex<…>>`: when the state is an I/O resource (a socket,
 a connection), when operations must happen in order, or when an operation needs to
 `.await` while holding the state. For a plain counter or map touched briefly, a
@@ -157,6 +171,18 @@ function behaves correctly even if it is restarted while waiting at an .await, t
 is cancellation safe." A function that reads a length prefix, `.await`s, then reads the
 body, is not: drop it between the two and the next call reads the body as a length.
 
+```mermaid
+flowchart TD
+    A["read the length prefix"] --> W[".await, reading the body"]
+    W -->|"runs to the end"| OK["one whole frame"]
+    W -->|"another select! branch wins"| D["<b>the future is dropped here</b><br/>the length it read goes with it"]
+    D --> N["the next call starts over:<br/><b>reads the body as a length</b>"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style D fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The docs also say, sensibly, that cancelling something unsafe "is not necessarily wrong":
 at shutdown, losing a half-read frame is fine.
 
@@ -207,6 +233,22 @@ loop {
 ```
 
 Measured: the deadline fired at 201 ms, after 3 messages.
+
+```
+  ms                    0    50   100  150  200  250  300
+                        ├────┼────┼────┼────┼────┼────┼ …
+  a message every 50 ms      ●    ●    ●    ●    ●    ●
+
+  sleep(200 ms) created inside the loop
+  iteration 1           ├────╳┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤            dropped at 50
+  iteration 2                ├────╳┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤       dropped at 100
+  iteration 3                     ├────╳┄┄┄┄┄┄┄┄┄┄┄┄┄┄┤  dropped at 150
+  …  each dropped 50 ms in, so none lives to fire
+
+  deadline created once, polled by &mut
+                        ├───────────────────┤            fired at 201 ms,
+                                                         after 3 messages
+```
 
 > **Teacher's aside.** In Go, `select` only ever waits on channel operations, and a
 > channel operation either happens completely or not at all. So a Go `select` can't leave
@@ -466,6 +508,24 @@ With a stand-in vendor call that slept for 5 s and a 200 ms budget, the caller g
 the abandoned thread still asleep. That's documented behaviour: "When the main thread of a
 Rust program terminates, the entire program shuts down, even if other threads are still
 running" ([std::thread](https://doc.rust-lang.org/std/thread/)).
+
+```mermaid
+sequenceDiagram
+    participant C as caller
+    participant X as device-executor thread
+    participant V as vendor_read_card
+    C->>X: spawn, moving in tx from sync_channel(1)
+    X->>V: call
+    C->>C: rx.recv_timeout(budget)
+    rect rgba(255, 143, 163, 0.18)
+    Note over X,V: may never return, and nothing in Rust can interrupt it
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over C: budget passes, Err(TimedOut), the caller moves on
+    end
+    V-->>X: returns at last, if it ever does
+    X->>X: tx.send(r) is Err, nobody is listening, the thread exits
+```
 
 The Go version has the same shape, and the same trap if you get the channel wrong:
 

@@ -84,6 +84,19 @@ The teaching point: permissions are about reaching *shared* resources. They are 
 stops app A reading app B's private files — the UID boundary does that, with no permission
 involved on either side.
 
+```mermaid
+flowchart TD
+    GAME["<b>the game app</b><br/>runs as its own UID"]
+    GAME -->|"open() the banking app's<br/>private file"| UID{"kernel: do the file's<br/>permission bits allow<br/>this UID?"}
+    UID -->|"no — another app's UID"| DENY["<b>permission denied</b><br/><i>before any banking-app<br/>code gets a say</i>"]
+    GAME -->|"reach a shared resource:<br/>camera, network, contacts"| PERM["<b>a permission</b><br/>declared in the manifest,<br/>dangerous ones agreed by the user"]
+    PERM --> GID["many resolve to <b>group IDs</b>:<br/>network access adds the UID<br/>to a group the kernel checks"]
+    DENY -.-> NOTE["no permission involved on either side:<br/>the UID boundary does this alone"]
+
+    style DENY fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NOTE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 1.5 The shape of the system: two worlds
 
 One more split to put in place now, because the boot and root chapters live on it.
@@ -114,6 +127,21 @@ any app. It runs as a dedicated user called `shell`, **UID 2000**, which sits ab
 privileges but well below root. It can do developer things — list packages, read logs,
 install APKs, poke at many system services — but it still cannot read an app's private
 `/data/data` files, because UID 2000 is not UID of the app and not root.
+
+```
+  more privilege
+        ▲
+  ┌─────┴────────────────────┬───────────────────────────────────────────┐
+  │ root          UID 0      │ the user the boundary doesn't apply to    │
+  ├──────────────────────────┼───────────────────────────────────────────┤
+  │ shell         UID 2000   │ what adb shell runs as: list packages,    │
+  │                          │ read logs, install APKs, poke at many     │
+  │                          │ system services                           │
+  │                          │ ✗ an app's private /data/data files       │
+  ├──────────────────────────┼───────────────────────────────────────────┤
+  │ each app      its UID    │ its own /data/data/<package>              │
+  └──────────────────────────┴───────────────────────────────────────────┘
+```
 
 > ⚠️ "I can `adb shell` into the device" is not "I have root". A great deal of confusion —
 > and one whole tool, Shizuku (file 08) — lives in the gap between the `shell` user's powers

@@ -37,6 +37,27 @@ toward its size.
 `AS builder` names the stage; `--from=builder` reaches into it. You can have as
 many stages as you like and copy between any of them.
 
+```mermaid
+flowchart LR
+    subgraph B["builder — FROM rust:1.88-bookworm AS builder"]
+        direction TB
+        TC["rustc, cargo, a linker, cmake,<br/>the standard library source<br/><i>the ~1.5 GB build image</i>"]
+        DEP["400 compiled dependency crates,<br/>intermediate object files"]
+        BIN["/app/target/release/imgsvc"]
+    end
+    subgraph R["runtime — FROM debian:bookworm-slim"]
+        direction TB
+        DEB["Debian slim"]
+        OUT["/app/imgsvc"]
+    end
+    BIN -->|"COPY --from=builder"| OUT
+    B -.-> GONE["everything else is discarded:<br/>not extractable, not scanned,<br/>not counted in the size"]
+
+    style R fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style OUT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GONE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## What to install in which stage
 
 This is the part people get wrong, and it produces one of two failures.
@@ -52,6 +73,20 @@ the container dies on start with a missing `.so` — a failure that never appear
 during the build, because the build stage had it.
 
 Static linking sidesteps the second problem: nothing to find at runtime.
+
+```mermaid
+flowchart TD
+    P{"does the program need it<br/>when it <b>runs</b>?"}
+    P -->|"no — compilers, cmake,<br/>-dev headers, git"| BS["<b>builder stage only</b>"]
+    P -->|"yes — linked shared libraries,<br/>ca-certificates, anything<br/>it shells out to"| RS["<b>runtime stage</b>"]
+    BS -.->|"put in runtime too"| F1["bloated image"]
+    RS -.->|"left out"| F2["dies on start: missing .so<br/><i>never appears during the build —<br/>the builder stage had it</i>"]
+    F2 -.-> ST["static linking sidesteps this:<br/>nothing to find at runtime"]
+
+    style F1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style F2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ST fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## A worked example
 

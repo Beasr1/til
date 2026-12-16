@@ -27,6 +27,17 @@ before `page.screenshot()`, the screenshot's pixels implied 0.137, and the compu
 read 0.137 just after. The capture itself took about 60ms of animation time. Run it again and
 you get a different frame.
 
+```
+ a 4s opacity transition, running
+
+    getComputedStyle        page.screenshot()     getComputedStyle
+    just before: 0.125      pixels imply 0.137    just after: 0.137
+    │                       │                     │
+────┴───────────────────────┴─────────────────────┴─────────────────────▶ time
+    └─ the capture: about 60ms of animation time ─┘
+    run it again and you get a different frame
+```
+
 So: assert on **numbers** read from the page, and when you do need a picture, freeze time
 first (§6.4) so the picture is deterministic.
 
@@ -162,6 +173,18 @@ for (const t of [1000, 2000, 3000]) {
 Measured on a 4s linear opacity transition from 0 to 1, black on white: seeking to 1000, 2000,
 3000ms gave screenshot pixels implying opacity 0.247, 0.498, 0.749, matching the computed
 0.25, 0.5, 0.75. Deterministic frames.
+
+```mermaid
+flowchart TD
+    Q{"are you observing what the browser<br/>does <b>on its own</b>?<br/><i>e.g. whether a transition fires on load</i>"}
+    Q -->|"no: you want frame t<br/>of a known animation"| WA["<b>Web Animations API</b><br/>getAnimations(), pause(), currentTime<br/><i>standard, works in all engines</i>"]
+    Q -->|yes| CDP["<b>CDP Animation domain</b><br/>reports, pauses and seeks<br/>without touching the page<br/><i>experimental: can change<br/>between Chrome versions</i>"]
+    WA -.-> CAV["getAnimations() triggers a style<br/>change event: it might create<br/>the bug you're looking for, or hide it"]
+
+    style WA fill:#264653,stroke:#8ecae6,color:#fff
+    style CDP fill:#4a2545,stroke:#e0aaff,color:#fff
+    style CAV fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 6.5 Cold loads
 

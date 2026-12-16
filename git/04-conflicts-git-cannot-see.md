@@ -35,6 +35,18 @@ later. Fixing it properly means folding the repair into the commit that needs it
 it pragmatically means one repair commit at the tip and a note in the MR. Know which you
 chose.
 
+```
+  each replayed commit is committed before anything is built:
+
+  master ──F──X'──Y'──Z'
+                  ✗    ✓
+                  │    └── the tip: builds, tests pass — what you checked
+                  └─────── a middle commit that doesn't compile — git bisect lands here later
+
+  properly:      fold the repair into the commit that needs it
+  pragmatically: one repair commit at the tip, and a note in the MR
+```
+
 ## 4.2 Namespace: someone took your numbers
 
 The branch had added end-to-end scenarios **S26** and **S27** to a test-plan document, and
@@ -81,6 +93,20 @@ api-prod-v1        # ← that's all. Eight other changed artifacts, invisible.
 Nothing failed. The MR would have gone green, merged, and shipped **none** of the SDK
 changes, because every release job would have been skipped as a no-op. The only signal was
 a tool nobody runs by habit.
+
+```mermaid
+flowchart TD
+    BR["branch bumps every changed<br/>artifact by one minor"] --> RB["rebase"]
+    MS["meanwhile master <b>released</b><br/>those exact numbers"] --> RB
+    RB --> EQ["each manifest's version<br/>= the release lock's version"]
+    EQ --> CI{"CI: does the version<br/>differ from the lock?"}
+    CI -->|no| SKIP["every release job<br/>skipped as a no-op"]
+    SKIP --> SHIP["<b>the MR would go green, merge,<br/>and ship none of the SDK changes</b>"]
+    EQ -.->|"the only signal"| XT["cargo xtask changed lists one artifact;<br/>eight others invisible —<br/>a tool nobody runs by habit"]
+
+    style SHIP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style XT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 **The rule:** if your branch touches versions, changelogs, or anything else whose meaning
 is "differs from what is published", re-derive it after a rebase rather than trusting what
@@ -228,6 +254,17 @@ In the JSX version "both" is two adjacent cells, which render without complaint.
 
 So after resolving, re-read every hunk where you kept both sides, and run the thing.
 
+```mermaid
+flowchart TD
+    C["a conflict, and the editor's<br/><b>accept both</b> button"] --> Q{"are the two sides <b>different</b> things,<br/>or two versions of <b>one</b> thing?"}
+    Q -->|"different things — two new<br/>imports, two new list entries"| GOOD["<b>accept both</b> is right"]
+    Q -->|"two versions of one thing —<br/>two formats for the same cell"| BAD["both lines kept: it compiles,<br/>every test that doesn't count cells passes,<br/><b>the table shows every amount twice</b>"]
+    BAD -.-> CHK["only a person looking<br/>at the screen notices"]
+
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ### A shared signature changed under a long-lived branch
 
 A feature branch was green on its own CI for weeks. Meanwhile trunk landed a cross-cutting
@@ -330,6 +367,24 @@ Every one of these is the same failure:
 Your commits encoded assumptions about the world at the moment you wrote them: this type
 looks like that, S26 is free, 0.23.0 is unreleased. The rebase moved those commits three
 weeks forward without re-checking a single one.
+
+Every example in this file, sorted by what notices it; the red box is what nothing does.
+
+```mermaid
+flowchart TD
+    E["two sides' edits"] --> OV{"did they overlap?"}
+    OV -->|yes| CM["<b>conflict marker</b><br/>git stops — you can't ignore it"]
+    OV -->|no| V["<b>merged verbatim,<br/>nothing reported</b>"]
+    V --> W{"was the assumption behind<br/>your commit still true?"}
+    W -->|yes| FINE["fine"]
+    W -->|no| WHO{"what notices?"}
+    WHO -->|"the compiler, if<br/>anything builds the result"| CC["§4.1 a changed type<br/>a duplicate declaration<br/>a changed signature<br/><i>the benign members</i>"]
+    WHO -->|"loading the program"| LD["JS: an import of an<br/>export that's gone"]
+    WHO -->|"nothing red"| NR["§4.2 two S26s<br/>§4.3 versions equal to the lock<br/>accept both: every amount twice"]
+
+    style V fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style NR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 So after a rebase, ask what upstream took while you were away:
 

@@ -136,6 +136,23 @@ settings come after those. They're reliable, but they work in tens of percent on
 alone. [File 08](08-keeping-it-small.md) puts the levers side by side with what each one
 bought in this course's experiments.
 
+```mermaid
+flowchart TD
+    M["<b>1. Measure the delivered artefact</b><br/>compressed the way your channel compresses it"]
+    A["<b>2. Attribute it</b><br/>which file in the package, which section<br/>in the binary, which crate among the symbols"]
+    C["<b>3. Change one thing</b><br/>biggest bucket first"]
+    R["<b>4. Re-measure size and speed</b>"]
+    M --> A --> C --> R
+    R -.-> M
+    M -.->|"skip it"| F2["a change that looks good in raw bytes<br/>and does nothing to the download"]
+    A -.->|"skip it"| F1["tuning compiler flags while a<br/>40 MB font sits in the package"]
+    C -.-> BK["usual order: assets nobody uses, then<br/>dependencies or features nobody needs,<br/>then tool metadata nobody stripped,<br/>then compiler and linker settings"]
+
+    style M fill:#1b4332,stroke:#95d5b2,color:#fff
+    style F1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## Check yourself
 
 1. A colleague reports "the library grew from 18 MB to 25 MB" and another says "it's still

@@ -122,6 +122,20 @@ The `__cdecl`/`__stdcall` distinction doesn't exist there, and the Reference def
 declaration works perfectly on every 64-bit build and breaks the first time someone builds
 for 32-bit Windows, which is exactly when nobody remembers it was ever a question.
 
+```mermaid
+flowchart TD
+    H["the header says __stdcall<br/>(or WINAPI)"] --> D{"what did you declare?"}
+    D -->|"extern #quot;system#quot;"| OK["<b>right on every target</b>"]
+    D -->|"extern #quot;C#quot;"| T{"which target?"}
+    T -->|"64-bit: x64 or ARM"| SAME["__stdcall accepted and ignored:<br/>identical code, works"]
+    T -->|"32-bit x86 Windows"| UB["<b>caller and callee disagree<br/>about who pops the arguments</b><br/>stack pointer wrong after every call:<br/>undefined behaviour"]
+    SAME -.-> LAT["the latent bug: fine on every<br/>64-bit build, so nobody looks"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style UB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LAT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > ⚠️ **Copy the calling convention from the header, not from what works.** If the header
 > says `__stdcall` (or `WINAPI`, or a macro that expands to it), write `extern "system"`,
 > even if every target you build today ignores the difference. The Reference gives the same
@@ -304,6 +318,23 @@ What to return on failure is a second decision. `open` failing from `Idle` can j
 the old state. `begin_capture` failing from `Open` shouldn't, because the device is still
 open and someone has to close it, so it hands `self` back inside the error.
 
+```mermaid
+stateDiagram-v2
+    [*] --> Idle: init(api)
+    Idle --> Open: open(port)
+    Idle --> [*]: open fails, ScanError, the Idle value is dropped
+    Open --> Capturing: begin_capture()
+    Open --> Open: begin_capture fails, self handed back in the error
+    Capturing --> Open: end_capture()
+    Open --> Idle: close()
+    note right of Idle
+        no begin_capture method on Idle,
+        so calling it is a compile error
+    end note
+    classDef caution fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class Open caution
+```
+
 > ⚠️ **You can't write `Drop` for one state.** It's tempting to make an `Open` scanner
 > close itself when dropped. rustc 1.96 on `impl Drop for Scanner<Open>`:
 > ``error[E0366]: `Drop` impls cannot be specialized``. A `Drop` impl must cover every
@@ -386,6 +417,20 @@ const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;   // whatever the largest real 
 if len > MAX_FRAME_BYTES { return Err(Error::BadDims); }
 ```
 
+```
+  where c_int::MAX × c_int::MAX lands, on a 64-bit target (not to scale)
+
+  0
+  ├───┬─────────────────┬──────────────────┬──────────────────┤
+      │                 │                  │                  │
+      MAX_FRAME_BYTES   c_int::MAX²        isize::MAX bytes   usize holds
+      your bound:       ≈ 4.6 × 10¹⁸       ≈ 9.2 × 10¹⁸       ≈ 1.8 × 10¹⁹
+      Err above it      below both lines   Vec panics         checked_mul
+                        to its right, so   above it           returns None
+                        it reaches the                        above it
+                        allocator: abort
+```
+
 If you genuinely can't pick a maximum, `Vec::try_reserve` returns an error instead of
 aborting: "If the capacity overflows, or the allocator reports a failure, then an error is
 returned" ([docs](https://doc.rust-lang.org/std/vec/struct.Vec.html#method.try_reserve)).
@@ -449,6 +494,26 @@ next to it, and every struct with owned fields gets one that frees all of them. 
 *consume* a C library, the same rule runs the other way: free what it gives you with the
 free function it exports, and borrow its strings with `CStr` rather than taking ownership.
 
+```mermaid
+flowchart LR
+    subgraph LIBR["your Rust library, with its allocator"]
+        direction TB
+        MK["mylib_describe<br/>CString::into_raw"]
+        FR["<b>mylib_string_free</b><br/>CString::from_raw, then drop"]
+    end
+    subgraph CONS["the consumer: C, C#, Swift"]
+        direction TB
+        USE["uses the *mut c_char"]
+    end
+    MK -->|"owned pointer"| USE
+    USE -->|"hands it back"| FR
+    USE -.->|"its own free()<br/>or Marshal.FreeHGlobal"| BAD["<b>a different allocator</b><br/>may get away with it on Linux and macOS,<br/>corrupts the heap on Windows"]
+
+    style LIBR fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style FR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 Go's cgo has the same rule, written into its docs: the string from `C.CString` "is
 allocated in the C heap using malloc. It is the caller's responsibility to arrange for it
 to be freed, such as by calling C.free" ([cmd/cgo](https://pkg.go.dev/cmd/cgo)).
@@ -503,6 +568,31 @@ clean shutdown and is a use-after-free whenever the wait times out, because a tr
 whose callback hasn't run still belongs to libusb, and libusb will write to it later.
 Unplugging the device mid-stream is the classic way to get there, along with any shutdown
 where the thread that handles libusb events has already stopped.
+
+```mermaid
+sequenceDiagram
+    participant R as your stream, then its Drop
+    participant U as libusb
+    R->>U: submit the transfer
+    Note over U: transfer, buffer and user_data belong to libusb until the callback
+    R->>U: libusb_cancel_transfer()
+    U-->>R: returns at once, cancellation not complete
+    alt the callback arrives in time
+        rect rgba(149, 213, 178, 0.18)
+        U-->>R: callback, status LIBUSB_TRANSFER_CANCELLED
+        R->>R: free the transfer
+        end
+    else the wait times out, and Drop frees anyway
+        rect rgba(255, 143, 163, 0.18)
+        R->>R: free the transfer
+        U->>R: writes to it later
+        Note over R,U: use-after-free
+        end
+    else the wait times out, and Drop leaks
+        R->>R: mem::forget, log the count
+        Note over R,U: a bounded leak, a bug report rather than corruption
+    end
+```
 
 The sound options, in order:
 

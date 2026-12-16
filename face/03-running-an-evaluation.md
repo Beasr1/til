@@ -76,6 +76,21 @@ This generalises the note in [`spoof/09`](spoof/09-deploying-it.md) about scores
 across CPU architectures. Architecture is one instance; the pipeline as a whole is the
 category.
 
+```mermaid
+flowchart LR
+    EQ["the same equation"] --> OFF["<b>offline analysis pipeline</b>"]
+    EQ --> DEP["<b>deployed pipeline</b><br/>on the hardware it will run on"]
+    OFF -.- DIFF["different instruments:<br/>decoders, colour handling,<br/>resize kernels, precision"]
+    DEP -.- DIFF
+    OFF -.-> UB["offline margin = an <b>upper bound</b><br/>on the deployed margin:<br/>5× might survive as 2×,<br/>1.2× will not survive as anything"]
+    OFF --> T1["threshold set from<br/>offline numbers"]
+    T1 --> NT["<b>does not transfer</b>"]
+    DEP --> T2["<b>threshold calibrated here</b>"]
+
+    style NT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style T2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 4.5 Freeze the threshold before you touch the test set
 
 Split your data into **calibration** and **test** before measuring anything. Choose the
@@ -89,6 +104,23 @@ literature that leaderboard figures should be read with it in mind.
 If the data is too small to split, say so and report the number as a fit rather than an
 estimate. That is an honest weak claim; a tuned number presented as an evaluation is a
 dishonest strong one.
+
+```mermaid
+flowchart TD
+    D["your data"] --> SPLIT["split <b>before</b> measuring anything"]
+    SPLIT --> CAL["calibration set"]
+    SPLIT --> TEST["test set"]
+    CAL --> TH["choose the threshold,<br/>then <b>freeze</b> it"]
+    TH --> EV["evaluate on test, <b>once</b>"]
+    TEST --> EV
+    EV --> EST(["<b>an estimate</b>"])
+    TEST -.->|"sweep the threshold here,<br/>report the best"| TUNED["<b>measures how well you tuned<br/>to this set</b> — won't reproduce"]
+    D -.->|"too small to split"| FIT["say so: report it<br/>as <b>a fit</b>, not an estimate"]
+
+    style EST fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TUNED fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.6 Check that your ground truth varies
 

@@ -44,6 +44,25 @@ Why didn't anything time them out? Because a zero-value `Transport` has no idle 
 From the field's documentation: "IdleConnTimeout is the maximum amount of time an idle
 (keep-alive) connection will remain idle before closing itself. Zero means no limit."
 
+```mermaid
+flowchart LR
+    subgraph SH["one shared Transport"]
+        direction TB
+        S1["200 requests"] --> SP[("one pool")]
+        SP --> SC["<b>1 TCP connection</b><br/>reused by every request"]
+    end
+    subgraph PR["a new Transport per request"]
+        direction TB
+        P1["200 requests"] --> PP[("200 pools,<br/>one request each")]
+        PP --> PC["<b>200 idle connections</b><br/>nothing asks for them again,<br/>nothing closes them"]
+        PC --> PG["<b>600 goroutines</b><br/>about three per connection: a client<br/>read loop and write loop, a server goroutine"]
+    end
+    PC -.-> Z["IdleConnTimeout is zero:<br/>'Zero means no limit'"]
+
+    style SC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## A zero-value `Transport` isn't the default one
 
 `&http.Transport{}` also throws away everything `http.DefaultTransport` sets up. The
@@ -96,6 +115,24 @@ and closed. The client documentation: "If the Body is not both read to EOF and c
 the Client's underlying RoundTripper (typically Transport) may not be able to re-use a
 persistent TCP connection to the server for a subsequent "keep-alive" request." Always `defer resp.Body.Close()`, and read the body even
 on error statuses, using `io.Copy(io.Discard, resp.Body)` if you don't need it.
+
+```mermaid
+stateDiagram-v2
+    state "in use" as InUse
+    state "idle in the pool" as Idle
+    state "may not be re-used" as Lost
+    state "closed" as Closed
+    [*] --> InUse: new TCP and TLS connection, handshake paid
+    InUse --> Idle: body read to EOF and closed
+    InUse --> Lost: body not both read to EOF and closed
+    Idle --> InUse: next request to the same host, no handshake
+    Idle --> Closed: idle past IdleConnTimeout, zero means never
+    InUse --> Closed: host already has MaxIdleConnsPerHost idle, default 2
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    classDef bad fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    class Idle good
+    class Lost bad
+```
 
 ## Where the timeout lives
 
@@ -242,6 +279,27 @@ refresh for every request sharing it (measured with the version above: the calle
 `context canceled`, and the one behind it still got `tok-1`). And `DoChan` with a `select` lets each
 waiter give up on its own deadline, which plain `Do` can't.
 
+```mermaid
+sequenceDiagram
+    participant A as caller A
+    participant B as caller B
+    participant TC as TokenCache
+    participant IdP as identity provider
+    A->>TC: Token(ctx A): cached() finds nothing
+    A->>TC: DoChan("token") starts the one flight
+    TC->>IdP: fetch on WithoutCancel(ctx A), 10 s timeout
+    B->>TC: Token(ctx B): cached() finds nothing
+    B->>TC: DoChan("token") joins A's flight, no second fetch
+    Note over A: ctx A is cancelled
+    TC-->>A: A's select picks ctx.Done(): context canceled
+    rect rgba(149, 213, 178, 0.18)
+    IdP-->>TC: token and lifetime
+    Note over TC: store under the lock: expires = start + lifetime − margin
+    TC-->>B: tok-1
+    end
+    Note over A,IdP: the fetch isn't on A's context, so A giving up doesn't fail it for B
+```
+
 There's a simpler correct design, and `x/oauth2` uses it: hold the mutex across the fetch
 ([`oauth2.go:308-320`](https://github.com/golang/oauth2/blob/v0.36.0/oauth2.go#L308-L320)).
 Concurrent callers queue on the lock, the first fetches, and the rest find a valid token when they
@@ -298,6 +356,22 @@ only if it's still the one that failed, so a request holding an old token doesn'
 one another request just fetched. A request with a body can be retried only if the body can be
 replayed: `http.NewRequestWithContext` fills in `GetBody` for a `*bytes.Buffer`, `*bytes.Reader` or
 `*strings.Reader`, and the loop above relies on it.
+
+```mermaid
+flowchart TD
+    T["Token(ctx)"] --> S["send with Authorization: Bearer tok"]
+    S --> Q1{"401?"}
+    Q1 -->|"no: any other status, or an error"| RET(["return the response as it is"])
+    Q1 -->|yes| Q2{"already the second attempt?"}
+    Q2 -->|yes| CRED["<b>return the 401</b><br/>a brand-new token failed too:<br/>the credentials or permissions are wrong"]
+    Q2 -->|no| Q3{"body replayable?<br/><i>no body, or GetBody set</i>"}
+    Q3 -->|no| RET
+    Q3 -->|yes| INV["drain and close the body,<br/><b>Invalidate(tok)</b><br/><i>only if it's still the cached one</i>"]
+    INV -->|"retry once"| T
+
+    style INV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CRED fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 <details><summary>Rust</summary>
 

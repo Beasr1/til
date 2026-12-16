@@ -66,6 +66,23 @@ func (h *Handler) GetOrder(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+```mermaid
+flowchart LR
+    subgraph WITH["logger.InfoContext(ctx, …)"]
+        direction TB
+        W1["otelslog passes ctx to<br/>the OTel logger's Emit"] --> W2["SDK: SpanContextFromContext(ctx)<br/>→ TraceId and SpanId filled"]
+    end
+    subgraph WITHOUT["logger.Info(…)"]
+        direction TB
+        N1["Info calls log with<br/>context.Background()"] --> N2["no span in it<br/>→ all-zero trace id"]
+    end
+    W2 --> LINKED["<b>attached to its trace</b>"]
+    N2 --> ORPHAN["<b>exported, in the backend,<br/>attached to nothing</b>"]
+
+    style LINKED fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ORPHAN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 This is why "add trace correlation" turns into a diff that touches every logging call in the
 service: each call site needs a context, and helper functions that log need a `ctx` parameter
 they didn't have. A wrapper logger whose methods don't take a context can't correlate at all,
@@ -157,6 +174,19 @@ and its internal logger set by `otel.SetLogger`; point both at a plain stderr lo
 bridged one. In Rust, filter the exporter's transport crates out of the OTel layer as the example
 does.
 
+```mermaid
+flowchart LR
+    EX["the exporter fails<br/><i>Collector unreachable,<br/>TLS mismatch</i>"] --> LG["it logs the failure"]
+    LG --> BR["the log goes through<br/>the same bridge"]
+    BR --> REC["a new record to export,<br/>through the failing exporter"]
+    REC --> EX
+    REC -.-> BLIP["a network blip turns<br/>into thousands of lines"]
+    LG -.->|"the cut"| OUT["<b>stdout or stderr</b><br/>the pipeline's own diagnostics,<br/>never back into the pipeline"]
+
+    style BR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OUT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Caller annotations through a wrapper
 
 Most services don't call the logging library directly. They call a small internal package that
@@ -193,6 +223,20 @@ func New(base *zap.Logger) *Logger {
 func (l *Logger) Info(ctx context.Context, msg string, fields ...zap.Field) {
     l.z.Info(msg, append(fields, traceFields(ctx)...)...) // one extra frame: this method
 }
+```
+
+```
+the call stack at one log call, innermost on top
+
+  ┌───────────────────────────────┐
+  │ zap: AddCaller annotates here │
+  ├───────────────────────────────┤
+  │ your wrapper's Info method    │  ◀──  total skip 0: logger/logger.go:42, on every line
+  ├───────────────────────────────┤
+  │ your handler                  │  ◀──  total skip 1: right, for one wrapper
+  ├───────────────────────────────┤
+  │ whatever called your handler  │  ◀──  total skip 2 with one wrapper: a frame too far
+  └───────────────────────────────┘
 ```
 
 `log/slog` has the same issue and a different mechanism. Its package docs, under "Wrapping output

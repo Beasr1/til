@@ -44,6 +44,21 @@ Two things to notice:
   handler finally tried to write, and the write failed. So the client got neither a fast
   failure nor a useful error.
 
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant S as server, WriteTimeout 500 ms
+    participant H as handler
+    C->>S: GET
+    S->>H: call the handler
+    Note over S: 500 ms: the connection's write deadline passes, and nothing cancels the handler
+    rect rgba(255, 143, 163, 0.18)
+    Note over H: runs the full 2 s with ctx.Err() = nil, every query and outbound call still happens
+    H->>S: writes the response at 2 s
+    S--xC: the write fails: a bare EOF after 2.003 s
+    end
+```
+
 A `WriteTimeout` protects the server from slow *readers*: clients that won't consume a
 response. It's not a request timeout.
 
@@ -126,6 +141,22 @@ Look at the first line. The client hit its own timeout, and the handler saw a ca
 timeout, a closed tab and a navigation all arrive as a closed connection or a reset stream, so the
 server learns that the client left, never why.
 
+```mermaid
+flowchart TD
+    LEFT["the client gives up<br/><i>a timeout, a closed tab, a navigation</i>"]
+    LEFT --> H1["<b>HTTP/1.1</b><br/>no message for cancelling:<br/>the client closes the connection"]
+    LEFT --> H2["<b>HTTP/2</b><br/>the client sends RST_STREAM<br/>for that one stream"]
+    H1 --> BR["the one-byte <b>background read</b> fails"]
+    BR --> CC["handleReadErrorLocked cancels the<br/>connection's context, the parent of the request's"]
+    H2 --> PR["processResetStream cancels<br/>that stream's context<br/><i>the connection stays open</i>"]
+    CC --> SEE["<b>the handler sees context canceled</b><br/>the server learns that the client left, never why"]
+    PR --> SEE
+
+    style H1 fill:#264653,stroke:#8ecae6,color:#fff
+    style H2 fill:#4a2545,stroke:#e0aaff,color:#fff
+    style SEE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Three things about the background read are worth knowing:
 
 - **It starts only once the request body has been read.** The comment quoted above goes on: "When
@@ -177,6 +208,29 @@ So a 499 in nginx's access log and `context canceled` in your server's log are o
 from each side. Two things break the chain: `proxy_ignore_client_abort on`, and a response that
 nginx is caching. In both, nginx keeps reading from your server after the client has gone, so the
 work runs to completion and your server never learns.
+
+```mermaid
+sequenceDiagram
+    participant C as client
+    participant N as nginx
+    participant S as your server
+    participant H as handler
+    C->>N: request
+    N->>S: proxied request
+    S->>H: runs the handler
+    C-xN: closes the connection
+    rect rgba(149, 213, 178, 0.18)
+    Note over N: proxy_ignore_client_abort off, the default
+    N-xS: closes its own connection to your server
+    S->>H: r.Context() cancelled, the HTTP/1.1 case
+    Note over N: logs at info, records status 499
+    Note over H: your log: context canceled
+    end
+    Note over N,H: a 499 and context canceled are one event, seen from each side
+    rect rgba(255, 143, 163, 0.18)
+    Note over N,H: proxy_ignore_client_abort on, or a response nginx is caching: nginx keeps reading, the work runs to completion, your server never learns
+    end
+```
 
 ### Telling it apart from a failure
 
@@ -297,6 +351,21 @@ background.Wait()                        // drain fire-and-forget work
 Pick the shutdown timeout below the orchestrator's grace period, Kubernetes'
 `terminationGracePeriodSeconds` for instance, so the process finishes on its own terms
 instead of being killed.
+
+```mermaid
+flowchart TD
+    SIG["SIGTERM"] --> CON["consumerCancel()<br/>stop taking new messages"]
+    CON --> SD["<b>srv.Shutdown(ctx)</b><br/>close listeners → close idle connections →<br/>wait for connections to return to idle"]
+    SD --> BG["background.Wait()<br/>drain fire-and-forget work"]
+    BG --> RET(["<b>return from main</b>"])
+    SD -.-> LAS["ListenAndServe returns<br/>ErrServerClosed <b>immediately</b>"]
+    LAS -.->|"main treats this as done"| CUT["<b>the process exits mid-drain</b><br/>in-flight requests cut off"]
+    SD -.-> GR["the shutdown timeout sits below the<br/>orchestrator's grace period, or the<br/>process is killed when that expires"]
+
+    style RET fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CUT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style GR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Checking dependencies at startup and in probes
 

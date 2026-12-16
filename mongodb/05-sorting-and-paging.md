@@ -57,6 +57,16 @@ filter `{done: {$gte: <date>, $lt: <date>}}` returned only the two dates. So a d
 without the sort key is **first** in an unfiltered ascending sort and **absent** from any
 range or cursor filter on that key.
 
+```
+  sort { done: 1, _id: 1 }, lowest first ──────────────────────────────►
+
+     []     missing    null     "x"      2026-01-01     2026-01-03
+           └───────────────┘            └─────────────────────────┘
+            missing and null sort        the only two that
+            together, below strings      { done: { $gte: <date>, $lt: <date> } }
+            and every date               returns: type bracketing
+```
+
 ## Rule 1: the sort key must exist on every document
 
 A **keyset** (or cursor) page asks for "the next N after the last one I saw", using the
@@ -119,6 +129,20 @@ with an index `{ tenant: 1, updatedAt: 1, _id: 1 }`, which is equality then sort
 without a separate count: if you got more than `pageSize`, drop the extra one, and the last
 row you keep is the next bookmark.
 
+```mermaid
+flowchart TD
+    BM["bookmark from the last page<br/><b>(lastUpdatedAt, lastId)</b>"] --> F["tenant: t1, top level<br/>$or: updatedAt &gt; lastUpdatedAt<br/><i>or</i> updatedAt = lastUpdatedAt and _id &gt; lastId"]
+    F --> S["sort { updatedAt: 1, _id: 1 }<br/>limit pageSize + 1<br/><i>index { tenant, updatedAt, _id }</i>"]
+    S --> Q{"more than<br/>pageSize rows?"}
+    Q -->|yes| NEXT["drop the extra row<br/>last kept row = <b>next bookmark</b>"]
+    Q -->|no| LAST(["last page"])
+    NEXT --> BM
+    BM -.-> TIE["the tiebreaker is in the bookmark:<br/>rows sharing a timestamp at a page<br/>boundary are neither skipped nor repeated"]
+
+    style F fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TIE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## Rule 3: an offset comes after the sort
 
 Sometimes the UI needs "page 7 of 40". An offset can serve that, with two cautions.
@@ -144,6 +168,22 @@ returns a sorted slice of an arbitrary set of documents. Reproduced on ten docum
 before any sort existed. This is easy to write by accident when a cursor-based pipeline gains
 an offset fallback: the cursor's `$match` goes first, and someone adds the `$skip` next to it.
 Write `$match`, `$sort`, `$skip`, `$limit`, in that order.
+
+```mermaid
+flowchart LR
+    subgraph RIGHT["$sort, then $skip, then $limit"]
+        direction TB
+        R1["$sort by score"] --> R2["$skip: 3"] --> R3["$limit: 3"] --> R4(["the 4th–6th<br/>highest scores"])
+    end
+    subgraph WRONG["$skip, then $sort, then $limit"]
+        direction TB
+        W1["<b>$skip: 3</b><br/><i>pushed into the initial collection<br/>read, before any sort exists</i>"] --> W2["$sort by score"] --> W3["$limit: 3"] --> W4(["the top 3 of<br/>whatever was left"])
+    end
+
+    style R4 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style W1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style W4 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## The shape in code
 

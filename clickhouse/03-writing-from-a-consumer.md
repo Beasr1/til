@@ -58,6 +58,19 @@ also in the sorting key (chapter 2), the replacing engine never fires either.
 > Measured on the replicated table: a retried insert that omitted such a column was still
 > deduplicated (two rows, not four), with a second's gap between the attempts.
 
+```mermaid
+flowchart TD
+    R["a consumer retries an insert"] --> H{"hash of the <b>whole block</b><br/>matches a recent insert?"}
+    H -->|"yes: every value<br/>derived from the message"| DROP["<b>retry dropped</b><br/>stored once"]
+    H -->|"no: time.Now(), now64(3) re-evaluated,<br/>a random id per write"| AGAIN["<b>stored again</b>"]
+    AGAIN -.->|"those columns also<br/>in the sorting key"| NEVER["the replacing engine<br/>never collapses them either"]
+    H -.-> WIN["replicated tables: hashes kept in Keeper,<br/>10000 blocks / 3600 s, the 26.9 defaults.<br/>Plain MergeTree: off unless<br/>non_replicated_deduplication_window is set"]
+
+    style DROP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style AGAIN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WIN fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## One bad row fails the whole batch
 
 Go code often appends rows to a batch in a loop and logs any `Append` error before carrying
@@ -95,6 +108,23 @@ Every version number was handed out twice, so two batches share each number, and
 asking "what changed in version 7?" gets two unrelated batches as if they were one. The
 replacing engine then merges the counter's history down to one row, so the per-batch record
 (a per-batch row count, say) is gone too.
+
+```mermaid
+sequenceDiagram
+    participant W1 as writer 1
+    participant CH as ReplacingMergeTree(current)
+    participant W2 as writer 2
+    W1->>CH: SELECT max(current)
+    W2->>CH: SELECT max(current)
+    CH-->>W1: N
+    CH-->>W2: N
+    rect rgba(255, 143, 163, 0.18)
+    W1->>CH: INSERT its batch, current = N + 1
+    W2->>CH: INSERT its batch, current = N + 1
+    Note over W1,W2: two unrelated batches share one version number
+    end
+    Note over CH: after a merge: one row,<br/>the per-batch record is gone
+```
 
 ClickHouse has no `SELECT … FOR UPDATE`, no sequences and no transactions to make
 read-then-write atomic. Options that work:

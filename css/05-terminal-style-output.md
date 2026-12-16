@@ -118,6 +118,22 @@ showing lines 6–10, all still clipped. With `max-height`, the block was 20px a
 at 0.9s, 140px at 1.5s (top at −40px, i.e. scrolled so that the newest revealed line sat at
 the bottom edge), 200px at the end.
 
+```
+ clip-path: the block is 200px          max-height at 1.5s: the block
+ from the first frame, top at −100px    is 140px, top at −40px
+
+   line 1  ┐ revealed lines
+   …       │ appear up here,              line 1  ┐ above the box
+   line 5  ┘ out of sight                 line 2  ┘
+ ┌──────────────────┐ ┬                 ┌──────────────────┐ ┬
+ │ line 6   ░░░░░░░ │ │                 │ line 3           │ │
+ │ line 7   ░░░░░░░ │ │ the 100px       │ line 4           │ │
+ │ line 8   clipped │ │ box: blank      │ line 5           │ │ the 100px
+ │ line 9   ░░░░░░░ │ │                 │ line 6           │ │ box
+ │ line 10  ░░░░░░░ │ │                 │ line 7  ← newest │ │
+ └──────────────────┘ ┴                 └──────────────────┘ ┴
+```
+
 **`lh`** is the computed line height of the element, so `10lh` is ten lines whatever the
 font size, and `steps(10)` makes each step one whole line:
 
@@ -193,6 +209,20 @@ stay in view. I appended lines in a loop: `scrollTop` stayed 0 every time. And i
 scrolled up to read (I set `scrollTop` to −60, then appended two 20px lines), `scrollTop`
 became −100 — the view stayed on the text they were reading rather than jumping. Both are the
 behaviour you'd otherwise write code for.
+
+```mermaid
+flowchart TD
+    CR["flex-direction: column-reverse"] --> MS["main-start is the <b>bottom</b> edge"]
+    MS --> SO["the scroll origin is the<br/>main-start cross-start corner"]
+    SO --> DEF["<b>the default scroll position<br/>is at the bottom</b><br/>overflow extends upward"]
+    DEF --> ST["scrollTop is 0 at the bottom,<br/>negative going up"]
+    DEF --> APP["a line appended: scrollTop stays 0,<br/>the newest line stays in view"]
+    DEF --> UP["the user scrolled up: the view<br/>stays on what they're reading"]
+    ST -.-> TRAP["'at the bottom' is scrollTop === 0,<br/>not scrollTop + clientHeight === scrollHeight"]
+
+    style DEF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TRAP fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 The one problem with plain `column-reverse` is short content: it sits at main-start, the
 bottom.
@@ -295,6 +325,25 @@ chases the content. Measured with a block growing one 20px line every 100ms and 
 above run every frame: with `auto`, 0px from the bottom at 10 of 11 samples; with `smooth`,
 behind at several samples by 4, 14 and 20px — a whole line hidden. It caught up only after
 growth stopped.
+
+```mermaid
+flowchart LR
+    F["every frame:<br/>box.scrollTop = box.scrollHeight"]
+    subgraph AUTO["scroll-behavior: auto"]
+        direction TB
+        A1["an instant jump each time"] --> A2["<b>0px from the bottom</b><br/>at 10 of 11 samples"]
+    end
+    subgraph SMOOTH["scroll-behavior: smooth"]
+        direction TB
+        S1["each assignment starts<br/>a new smooth scroll"] --> S2["toward a target that's out of date<br/>by the next frame"]
+        S2 --> S3["<b>the box chases the content</b><br/>behind by 4, 14, 20px:<br/>a whole line hidden"]
+    end
+    F --> AUTO
+    F --> SMOOTH
+
+    style A2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style S3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 What I did **not** reproduce: the browser's own scroll anchoring being smoothed. In Chrome 154,
 with `smooth` set on the container, inserting 100px above the visible content moved

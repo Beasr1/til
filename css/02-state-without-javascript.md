@@ -87,6 +87,22 @@ Read the selectors as a sentence: "a `.panel` that is a **later sibling** (`~`) 
 > inside the label, or after the panel, and the selector silently matches nothing. This
 > constraint shapes the whole markup — §2.4 is how to escape it.
 
+```
+ works: the input comes first, at the same level as what it controls
+
+ div.card
+ ├─ input#more    ← the bit
+ ├─ label         ← #more:checked + label    the immediately following sibling
+ └─ div.panel     ← #more:checked ~ .panel   a later sibling
+
+ matches nothing, silently: the input moved inside the label
+
+ div.card
+ ├─ label
+ │  └─ input#more ← the bit
+ └─ div.panel     ← not a sibling of the input: no + or ~ reaches it
+```
+
 ### Keep it keyboard-operable
 
 The tempting way to hide the input is `display: none`. Don't. An element that isn't rendered
@@ -129,6 +145,17 @@ ring. That's the behaviour you want.
 > layout allows it; the checkbox if you need the control and panel separated and can live
 > with "checkbox"; a real `<button>` plus a few lines of script if neither is acceptable.
 > "No JavaScript" is a means, not a virtue.
+
+```mermaid
+flowchart TD
+    Q1{"does the layout allow it?<br/><i>the control is the summary,<br/>the panel sits inside the details</i>"}
+    Q1 -->|yes| DET["<b>&lt;details&gt; / &lt;summary&gt;</b><br/>a disclosure, semantics for free"]
+    Q1 -->|"no: the control and panel<br/>must be separated"| Q2{"can you live with it<br/>being announced as a checkbox?"}
+    Q2 -->|yes| CB["the checkbox pattern"]
+    Q2 -->|no| BTN["a real &lt;button&gt;<br/>plus a few lines of script"]
+
+    style DET fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 2.4 `:has()` — selecting upwards
 
@@ -195,6 +222,15 @@ selector tight with `>` or `+`. I haven't measured this; treat it as guidance, n
 
 The input lives in a header, the panel is a cousin, not a sibling. Without `:has()` this
 markup couldn't work. Save it as a file, open it, and try Tab then Space.
+
+```
+ section.card            ← .card:has(.toggle:checked) anchors here
+ ├─ header
+ │  ├─ input.toggle      ← the bit
+ │  └─ label
+ └─ div.panel            ← a cousin of the input: no + or ~ reaches it,
+                           but .card:has(.toggle:checked) .panel does
+```
 
 ---
 

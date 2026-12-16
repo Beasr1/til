@@ -30,6 +30,20 @@ for _, e := range edges { // undirected: add both directions
 }
 ```
 
+The two stored representations of one small directed graph (the one §10.4 sorts):
+
+```
+edges 0→1, 0→2, 1→3, 2→3
+
+                  adjacency list          adjacency matrix (row u, column v)
+  0 ───► 1        adj[0] = [1, 2]              0  1  2  3
+  │      │        adj[1] = [3]            0    ·  1  1  ·
+  ▼      ▼        adj[2] = [3]            1    ·  ·  ·  1
+  2 ───► 3        adj[3] = []             2    ·  ·  ·  1
+                                          3    ·  ·  ·  ·
+                  O(V + E) memory         O(V²) memory
+```
+
 Grids are graphs too: each cell is a vertex, and its up/down/left/right neighbours are its edges.
 Recognising a grid problem as a graph problem is often the whole insight.
 
@@ -109,6 +123,27 @@ don't trap it. It doesn't find shortest paths, but it's the natural tool for:
   into your own path: a cycle. Meeting a black one is fine; it's a different, finished branch.
 - **Path existence**, and anything where you explore, mark, and possibly unmark (backtracking on
   a grid, as in Word Search).
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> White
+    White --> Grey: DFS reaches it
+    Grey --> Black: every neighbour finished
+    Black --> [*]
+    note right of Grey
+        on the current DFS path.
+        an edge into a grey vertex points
+        back into your own path, a cycle
+    end note
+    note right of Black
+        finished. an edge into a black
+        vertex is fine, a different branch
+    end note
+
+    classDef watch fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class Grey watch
+```
 
 Same O(V + E). Recursive DFS on a graph of 10^5 vertices can be 10^5 deep; see the stack limits
 in [file 01 §1.4](01-foundations.md#space-complexity), and switch to an explicit stack if needed.
@@ -355,6 +390,22 @@ result: [0, 3, 1, 4, unreachable]
 
 The direct edge 0→1 (cost 4) loses to the detour 0→2→1 (cost 3): exactly what BFS would miss.
 
+```mermaid
+flowchart LR
+    V0(("0")) -->|"4, direct"| V1(("1"))
+    V0 -->|"1"| V2(("2"))
+    V2 -->|"2"| V1
+    V1 -->|"1"| V3(("3"))
+    V2 -->|"5"| V3
+    V4(("4"))
+    V1 -.-> N1["<b>dist 3</b> via 0→2→1<br/><i>BFS counts the direct edge:<br/>one step, cost 4</i>"]
+    V3 -.-> N3["dist 4 via 0→2→1→3"]
+    V4 -.-> N4["unreachable"]
+
+    style V1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style N1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 **Complexity:** each edge can push one entry, so the heap holds at most E + 1 entries, and every
 push and pop costs O(log E) = O(log V) (since E ≤ V²). Total **O((V + E) log V)**. With a
 Fibonacci heap it's O(E + V log V) (Fredman and Tarjan, *Fibonacci heaps and their uses in
@@ -394,6 +445,19 @@ Two tricks keep the trees almost flat:
 - **Path compression:** whenever you walk up to find a root, repoint nodes along the way closer
   to the root, so the next walk is shorter. The code below uses **path halving**, which points
   every other node at its grandparent in a single pass, with no recursion.
+
+```
+before Find(a)          after Find(a), with path halving
+      r                            r
+      │                          ┌─┴─┐
+      d                          c   d
+      │                        ┌─┴─┐
+      c                        a   b
+      │
+      b                 a now points at c and c at r, each its old
+      │                 grandparent. b and d are untouched
+      a
+```
 
 ```go
 type DSU struct{ parent, rank []int }
@@ -561,6 +625,27 @@ unions can produce an O(n)-tall tree.
 | Cheapest path, non-negative weights | weighted | Dijkstra | O((V + E) log V) |
 | Cheapest path with negative weights, or with at most k edges | weighted | Bellman–Ford (k rounds) | O(VE), or O(kE) |
 | Shortest paths between all pairs, V ≤ ~400 | weighted | Floyd–Warshall | O(V³) |
+
+```mermaid
+flowchart TD
+    Q{"what is the question?"}
+    Q -->|"shortest / cheapest path"| W{"weighted edges?"}
+    Q -->|"connected? how many components?<br/>undirected"| C{"do edges keep arriving?"}
+    Q -->|"an order respecting dependencies,<br/>or a cycle, directed"| TS["<b>topological sort</b> (Kahn)<br/>O(V + E)"]
+    W -->|"no: count steps"| S{"one start or several?"}
+    S -->|one| BFS["<b>BFS</b><br/>O(V + E)"]
+    S -->|several| MBFS["<b>multi-source BFS</b><br/>O(V + E)"]
+    W -->|yes| WH{"which kind?"}
+    WH -->|"one source,<br/>non-negative weights"| DJ["<b>Dijkstra</b><br/>O((V + E) log V)"]
+    WH -->|"negative weights,<br/>or at most k edges"| BF["<b>Bellman–Ford</b><br/>O(VE), or O(kE)"]
+    WH -->|"all pairs, V ≤ ~400"| FW["<b>Floyd–Warshall</b><br/>O(V³)"]
+    C -->|"no: one fixed graph"| CC["BFS, DFS or union-find<br/>O(V + E)"]
+    C -->|yes| UF["<b>union-find</b><br/>O(α(n)) amortised per op"]
+    DJ -.-> NEG["negative weights break it"]
+
+    style DJ fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NEG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Asked in interviews
 

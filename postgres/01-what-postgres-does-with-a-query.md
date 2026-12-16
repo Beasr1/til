@@ -66,6 +66,17 @@ Three consequences you'll meet throughout the course:
   `= 'x'` and `LIKE 'x%'`, not `LIKE '%x'`. [Chapter 2](02-how-an-index-answers-a-query.md)
   is entirely about this.
 
+```mermaid
+flowchart LR
+    Q["WHERE email = 'x'"] --> IDX["<b>btree index on email</b><br/>sorted (email, TID) pairs,<br/>a shallow tree<br/><i>a few page reads</i>"]
+    IDX -->|"TID = page number<br/>+ item identifier"| HEAP[("<b>heap</b><br/>fixed-size pages,<br/>rows in no order")]
+    HEAP --> ROW(["the row"])
+    IDX -.->|"the index has every<br/>column the query needs"| IOS(["<b>index-only scan</b><br/>no heap read"])
+
+    style IDX fill:#264653,stroke:#8ecae6,color:#fff
+    style IOS fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## An update writes a new row: MVCC
 
 PostgreSQL lets readers and writers work at the same time without waiting for each other.
@@ -97,6 +108,25 @@ SELECT ctid, id, status FROM orders WHERE id = 1;
 Row 1 was at `(0,1)`. The new version is on page 1081, at the end of the table, because
 page 0 was full. The old version is still on page 0, now dead.
 
+```
+  UPDATE orders SET status = 'paid' WHERE id = 1
+
+  before                          after
+
+  page 0 (full)                   page 0 (full)
+  ┌──────────────────────┐        ┌──────────────────────────────────┐
+  │ (0,1)  id 1          │        │ (0,1)  id 1      dead            │ ← old version, still here
+  │ (0,2)  id 2          │        │ (0,2)  id 2                      │
+  │ (0,3)  id 3          │        │ (0,3)  id 3                      │
+  │ …                    │        │ …                                │
+  └──────────────────────┘        └──────────────────────────────────┘
+                                    …
+                                  page 1081 (the end of the table)
+                                  ┌──────────────────────────────────┐
+                                  │ (1081,16)  id 1  status 'paid'   │ ← new version, new TID
+                                  └──────────────────────────────────┘
+```
+
 Old versions that no transaction can see any more are **dead tuples**. `VACUUM` (usually
 run automatically by **autovacuum**) reclaims their space. A table that's updated heavily
 and vacuumed too little accumulates dead tuples. That's **bloat**: more pages to read for
@@ -112,6 +142,19 @@ to go on another page and every index on the table needed a new entry. Indexing 
 that changes on every update rules HOT out completely, which is a cost beyond the index's
 own size. Leaving free space on each page (a lower `fillfactor`) makes HOT more likely for
 tables that are updated often.
+
+```mermaid
+flowchart TD
+    U["an UPDATE writes a new row version,<br/>with a new TID"] --> I{"does it modify a column<br/>any index references?"}
+    I -->|yes| ALL["<b>a new entry in every index</b>"]
+    I -->|no| F{"free space on the page<br/>holding the old row?"}
+    F -->|no| ALL
+    F -->|yes| HOT["<b>HOT update</b><br/>no new index entries"]
+    F -.-> FF["a lower fillfactor leaves free<br/>space on each page:<br/>HOT becomes more likely"]
+
+    style HOT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style ALL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** "Readers never block writers" is true and often misread as "nothing
 > ever blocks". MVCC is about *row data*. Changes to a table's *structure* (`ALTER TABLE`,

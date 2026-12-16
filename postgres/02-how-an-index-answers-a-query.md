@@ -77,6 +77,20 @@ So a `text_pattern_ops` index serves `=` and anchored `LIKE`, and nothing that n
 real ordering. If the database uses the C locale, none of this applies and the default
 operator class already works.
 
+```mermaid
+flowchart TD
+    Q["prefix search: x LIKE 'abc%'"] --> L{"database locale?"}
+    L -->|"C"| C1["<b>the default operator<br/>class already works</b>"]
+    L -->|"a locale such as en_US.UTF-8:<br/>sorted by language rules"| O{"the index's<br/>operator class?"}
+    O -->|default| SEQ["<b>sequential scan</b><br/>'starts with abc' may not be one<br/>contiguous run, so the range<br/>rewrite is refused"]
+    O -->|text_pattern_ops| IDX["<b>Index Scan</b><br/>sorted character by character:<br/>x &gt;= 'abc' AND x &lt; 'abd'"]
+    IDX -.-> PRICE["serves = and anchored LIKE only.<br/>Add a default btree for &lt; &lt;= &gt; &gt;="]
+
+    style SEQ fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style IDX fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PRICE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > **Teacher's aside.** People say "`ILIKE` can't use a btree". The truth is narrower,
 > and the manual spells it out: a btree can serve `ILIKE` "only if the pattern starts
 > with non-alphabetic characters, i.e., characters that are not affected by upper/lower
@@ -124,6 +138,19 @@ holds about 15*N* trigram entries spread over ~1,000 distinct trigrams, so the a
 posting list is about 15*N* / 1,000 rows long. Doubling the table doubles the work of
 every search. A btree lookup, by contrast, grows with the logarithm of *N*.
 
+```mermaid
+flowchart LR
+    P["LIKE '%abcdef%'"] --> T["extract the<br/>pattern's trigrams"]
+    T --> PL["fetch each trigram's<br/><b>posting list</b>"]
+    PL --> X["intersect<br/>the lists"]
+    X --> R["recheck the candidates<br/>against the real pattern"]
+    PL -.-> TXT["<b>natural-language text</b><br/>large alphabet, most trigrams rare:<br/>short lists, cheap to intersect"]
+    PL -.-> DIG["<b>digits only</b><br/>1,000 possible trigrams: average list<br/>about 15N / 1,000 rows, about fifteen<br/>lists per full-length search<br/><i>double the table, double the work</i>"]
+
+    style TXT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DIG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 Measured on a 300,000-row test table, looking up one complete 15-digit value:
 
 | Index | Plan | Buffers read | Time |
@@ -155,6 +182,22 @@ Bitmap Heap Scan on t
 
 (The `btree_gin` extension can put scalar columns into a GIN index, which helps in some
 cases. It doesn't change the posting-list arithmetic above.)
+
+```mermaid
+flowchart LR
+    subgraph BT["btree (org, status, ref text_pattern_ops)"]
+        direction TB
+        B1["leading columns:<br/>tenant, then status"] --> B2["<b>walks one small corner</b><br/>of the index"]
+    end
+    subgraph GN["GIN, gin_trgm_ops"]
+        direction TB
+        G1["which rows contain this trigram?<br/><i>for the whole table</i>"] --> G2["Bitmap Heap Scan"]
+        G2 --> G3["<b>Filter: org, status</b><br/>applied after the index<br/>has done all its work"]
+    end
+
+    style B2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style G3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## The third attempt: change the question
 

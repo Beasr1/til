@@ -33,6 +33,20 @@ or — in the oldest and worst case — because the connection closes.
 So the connection can only carry one response at a time. Interleaving two would
 be indistinguishable from one corrupt response.
 
+```
+ HTTP/1.1: one byte stream, and nothing says whose bytes are whose
+ ┌──────────────────────────────┬──────────────────────────────┐
+ │ response A: headers + body   │ response B: headers + body   │
+ └──────────────────────────────┴──────────────────────────────┘
+                                ↑ A ends here only because its Content-Length
+                                  or its chunked encoding said so
+
+ Interleave them, and nothing marks where one stops:
+ ┌───────────┬───────────┬───────────┬───────────┐
+ │ some of A │ some of B │ more of A │ more of B │  → reads as one corrupt response
+ └───────────┴───────────┴───────────┴───────────┘
+```
+
 ## HTTP/2 wraps everything in frames
 
 HTTP/2 puts an envelope around every piece of data. Each frame carries a length,
@@ -41,6 +55,16 @@ stream as:
 
 > A "stream" is an independent, bidirectional sequence of frames exchanged
 > between the client and server within an HTTP/2 connection.
+
+```
+ One HTTP/2 frame
+ ┌──────────┬────────┬─────────┬─────────────┬──────────────────────────┐
+ │ length   │ type   │ flags   │ stream id   │ data                     │
+ └──────────┴────────┴─────────┴─────────────┴──────────────────────────┘
+  ◄───────────── the envelope ──────────────►
+                                     ↑ the identity: which stream,
+                                       so which response, this is part of
+```
 
 Now interleaving is trivial. Frames for stream 1 and stream 3 can alternate on
 the wire because each frame says which stream it belongs to:
@@ -88,6 +112,23 @@ takes every other in-flight request with it. HTTP/2 can abandon one stream and
 leave the connection healthy — a genuine improvement, and the source of a failure
 mode that does not exist in HTTP/1.1.
 
+```mermaid
+flowchart LR
+    subgraph H1["HTTP/1.1 — to say 'disregard that'"]
+        direction TB
+        A1["drop the connection"] --> A2["<b>every other in-flight<br/>request goes with it</b>"]
+    end
+    subgraph H2["HTTP/2 — RST_STREAM on one stream"]
+        direction TB
+        B1["abandon that one stream"] --> B2["<b>the connection stays healthy</b><br/>the other streams carry on"]
+    end
+    B2 -.-> N["and a failure mode HTTP/1.1<br/>doesn't have — the next sections"]
+
+    style A2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style B2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style N fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## RST_STREAM carries an error code
 
 Every `RST_STREAM` names a reason. The codes through `0x08`, from RFC 9113 §7 —
@@ -126,6 +167,19 @@ The browser is right to be strict. A reset stream means the sender withdrew the
 response, so a partially-received body cannot be trusted — and the browser cannot
 tell a truncated page from a complete one, because in HTTP/2 completeness is
 signalled by `END_STREAM`, not by byte count.
+
+```mermaid
+flowchart TD
+    H["handler builds a complete <b>200</b>"] --> L["the application logs it<br/><b>the logs say success</b>"]
+    L --> F{"how does the HTTP/2<br/>layer end the stream?"}
+    F -->|"END_STREAM on the last frame"| GOOD["the client gets the response"]
+    F -->|"RST_STREAM(CANCEL)"| R["<b>the wire says abandon</b>"]
+    R --> CU["curl: the status, plus<br/>'HTTP/2 stream 1 was not closed cleanly'"]
+    R --> BR["browser: discards the response<br/>Chrome: ERR_HTTP2_PROTOCOL_ERROR"]
+
+    style GOOD fill:#1b4332,stroke:#95d5b2,color:#fff
+    style R fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 > ⚠️ **The trap: your logs will say 200.** Application-layer logging sits above
 > framing. A middleware that records "finished processing request, status=200" is

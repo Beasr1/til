@@ -70,6 +70,23 @@ That explains a result that otherwise looks like magic: a server broken over
 dropped the negotiation that selected HTTP/2, and HTTP/1.1 has no streams to
 reset.
 
+```mermaid
+flowchart TD
+    Q{"is there TLS?"}
+    Q -->|"no — plain http://"| P["no TLS, so no ALPN<br/><i>and h2c is deprecated</i>"]
+    P --> H1(["HTTP/1.1"])
+    Q -->|"yes — https://"| CH["the ClientHello lists protocols<br/>in descending order of preference"]
+    CH --> O{"any overlap with what<br/>the server supports?"}
+    O -->|no| AL["<b>fatal 'no_application_protocol' alert</b>"]
+    O -->|yes| SV["<b>the server picks</b><br/><i>SHOULD: the client's most preferred<br/>that it also supports</i><br/>and returns that one identifier<br/>in the ServerHello"]
+    SV --> V(["h2 or http/1.1"])
+    P -.-> N["why a server broken over https://<br/>can be fine over http://"]
+
+    style SV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style AL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 Useful to know, but a poor fix. HTTPS-only behaviour — `Secure` cookies, mixed
 content, referrer policy, HSTS — disappears from local testing along with the
 bug. Better to keep TLS and change what it offers.
@@ -120,6 +137,14 @@ That last row catches people. When a CDN or load balancer terminates TLS, the
 browser negotiates with *it*, and the connection from there to your origin is a
 separate decision. A server can be HTTP/1.1-only and still be reached over
 HTTP/2 by every real user.
+
+```mermaid
+flowchart LR
+    BR["browser"] <-->|"ALPN with the proxy:<br/>h2"| CDN["<b>CDN or load balancer</b><br/>terminates TLS"]
+    CDN <-->|"a separate decision:<br/>http/1.1"| OR["your origin server<br/><i>its ALPN list is invisible<br/>to the browser</i>"]
+
+    style CDN fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Check yourself
 

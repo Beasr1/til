@@ -91,6 +91,18 @@ PAD sees a screen — the replay cues still apply. A deepfake *injected* past th
 not a presentation attack at all (§1.2). Keeping those two apart prevents most of the
 confusion in this area.
 
+```mermaid
+flowchart LR
+    DF["a deepfake"] --> SCR["shown on a <b>screen</b>,<br/>held up to the camera"]
+    DF --> INJ["<b>injected</b> past the camera<br/><i>a virtual camera feeding<br/>frames straight into the app</i>"]
+    SCR --> CAM["camera"] --> P1["<b>PAD sees a screen</b><br/>a replay attack —<br/>the replay cues still apply"]
+    INJ --> P2["<b>PAD scores it happily</b><br/>not a presentation attack at all"]
+    P2 -.-> DEF["defended by attestation, secure<br/>capture paths, SDK integrity —<br/>a different discipline"]
+
+    style P1 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 1.4 What the attacker actually controls
 
 Worth thinking about explicitly, because it tells you which cues are load-bearing.

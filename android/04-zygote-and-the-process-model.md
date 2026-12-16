@@ -63,6 +63,24 @@ consequences:
   *writes* to one. So one physical copy of the framework's read-only code backs every app at
   once.
 
+```mermaid
+flowchart LR
+    subgraph LNX["normal Linux: fork + exec"]
+        direction TB
+        L1["a process"] -->|"fork()"| L2["child: a copy"]
+        L2 -->|"exec()"| L3["memory <b>replaced</b> by a<br/>fresh program image<br/><i>keeps nothing of the parent</i>"]
+    end
+    subgraph ZYG["Zygote: fork, no exec"]
+        direction TB
+        Z1["<b>Zygote</b><br/>ART + preloaded framework"] -->|"fork()"| Z2["child keeps the parent's<br/><b>entire memory image</b>"]
+        Z2 -->|"specialise"| Z3["app's UID, drop privileges,<br/>load the APK, call its entry point"]
+        Z2 -.-> Z4["launch is cheap, framework<br/>pages shared copy-on-write"]
+    end
+
+    style L3 fill:#264653,stroke:#8ecae6,color:#fff
+    style Z2 fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 > **Teacher's aside.** The mental model to carry is *every app is a photocopy of one warm
 > template*. That explains the speed and the memory sharing — but now ask the security
 > question it begs: if every app is a copy of one process, what happens to anything you can
@@ -89,6 +107,21 @@ surface for *dynamic* attacks (file 08) is laid out in advance:
 The difference between those two is exactly the difference between a persistent framework
 (hook the template, catch all apps forever) and an interactive tool (attach to this app, this
 run).
+
+```mermaid
+flowchart TD
+    Q{"where does the<br/>injected code run?"}
+    Q -->|"in Zygote, or the<br/>fork-and-specialise path"| ZY["<b>the template</b><br/>every app is forked from"]
+    ZY --> PA["app process A"]
+    ZY --> PB["app process B"]
+    ZY --> PC["every later launch"]
+    ZY -.-> ZN["<b>system-wide, persistent</b><br/><i>the Xposed family, LSPosed,<br/>Magisk's Zygisk</i>"]
+    Q -->|"attach to one<br/>running app process"| ONE["rewrite it in place:<br/>that process only"]
+    ONE -.-> ON["<b>per-target, this run</b><br/><i>Frida's usual mode</i>"]
+
+    style ZY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ZN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 4.4 What stops just anyone doing this
 

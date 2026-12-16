@@ -88,6 +88,16 @@ func (h *Handler) GetOrder(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+```mermaid
+flowchart LR
+    ST["start a span<br/>from a context"] --> Q{"does the context<br/>hold the parent?"}
+    Q -->|yes| CH["<b>a child</b> of that span<br/>in the same trace"]
+    Q -->|no| RT["<b>the root of a new trace</b><br/><i>nothing warns you</i>"]
+
+    style CH fill:#1b4332,stroke:#95d5b2,color:#fff
+    style RT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## OpenTelemetry's moving parts
 
 **OpenTelemetry** (OTel) is the vendor-neutral standard most tracing now goes through. It
@@ -147,6 +157,19 @@ So a service pointed at an in-cluster Collector that listens in plaintext, with 
 written as `collector:4317`, tries a TLS handshake against a plaintext server. The handshake
 fails, the batch processor drops the batch, and the only evidence is an error from the SDK's
 internal logger, which often goes nowhere. The application runs normally. The backend is empty.
+
+```mermaid
+flowchart TD
+    E{"OTLP over gRPC:<br/>how is the endpoint written?"}
+    E -->|"https://"| T1["TLS"]
+    E -->|"http://"| PT["plaintext"]
+    E -->|"no scheme:<br/>collector:4317"| INS{"the insecure flag<br/><i>defaults to false</i>"}
+    INS -->|"false"| T2["TLS"]
+    INS -->|"true"| PT
+    T2 -.->|"the Collector listens<br/>in plaintext"| FAIL["<b>the TLS handshake fails</b><br/>the batch processor drops the batch,<br/>the error goes to the SDK's internal logger<br/><i>the app runs normally, the backend is empty</i>"]
+
+    style FAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ```go
 exp, err := otlptracegrpc.New(ctx,

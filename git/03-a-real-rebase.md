@@ -60,6 +60,25 @@ options:
 GIT_EDITOR=true git rebase --continue
 ```
 
+```mermaid
+flowchart TD
+    S["git rebase master"] --> N["replay the next commit,<br/>oldest first"]
+    N --> Q{"applies cleanly?"}
+    Q -->|yes| MORE{"more commits?"}
+    MORE -->|yes| N
+    Q -->|"no — conflict"| MID["<b>stopped mid-rebase</b><br/>detached HEAD (§1.3)"]
+    MID -->|"I resolved it"| CONT["git rebase --continue"]
+    MID -->|"upstream already<br/>has the change"| SKIP["git rebase --skip<br/><i>drops this commit</i>"]
+    MID -->|"always available"| AB["<b>git rebase --abort</b><br/>everything back<br/>exactly as it was"]
+    CONT --> MORE
+    SKIP --> MORE
+    MORE -->|no| DONE["branch moved to the new tip,<br/>HEAD re-attached"]
+    DONE -.-> V["git status clean means the <b>rebase</b><br/>succeeded — nothing about whether<br/>the result is correct (§3.5)"]
+
+    style AB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style V fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 3.3 The four conflict shapes
 
 ### (a) Both sides edited the same lines
@@ -121,6 +140,21 @@ cargo metadata --format-version 1 >/dev/null   # let the tool rewrite it
 git add Cargo.lock
 ```
 
+```mermaid
+flowchart TD
+    C{"what does the conflict look like?"}
+    C -->|"markers on the same lines"| A["<b>(a) both edited</b><br/>resolve to the union of both<br/><i>HEAD = upstream,<br/>the labelled side = yours</i>"]
+    C -->|"CONFLICT (modify/delete)"| B1["<b>(b) upstream moved the file</b><br/>1. git rm the dead path"]
+    B1 --> B2["<b>2. re-apply your intent<br/>at the new path</b>"]
+    B1 -.->|"stop after step 1"| LOST["rebase completes green,<br/>your change silently dropped"]
+    C -->|"two different paths<br/>after the colons"| R["<b>(c) rename followed</b><br/>git merged your edit into<br/>the file's new home — good"]
+    R -.-> SIM["matched by content similarity:<br/>a heavily edited moved file<br/>isn't detected — you get (b)"]
+    C -->|"a lock file"| D["<b>(d) never hand-merge</b><br/>take one side wholesale,<br/>let the tool regenerate it"]
+
+    style B2 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LOST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 3.4 The ambush: submodules
 
 Regenerating the lock failed with something that had nothing to do with the rebase:
@@ -137,6 +171,17 @@ was until you say so:
 
 ```sh
 git submodule update --init --recursive external/cipherkit
+```
+
+```mermaid
+flowchart LR
+    UP["upstream's commits include<br/>a <b>submodule pointer bump</b>"] --> GL["checking out master's tree<br/>updates the recorded gitlink"]
+    GL --> WD["the submodule's own<br/>working directory<br/><b>stays where it was</b>"]
+    WD --> ERR["build fails with a<br/>dependency error that<br/>makes no sense"]
+    ERR --> FIX["git submodule update<br/>--init --recursive"]
+
+    style WD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 The general lesson: a submodule pin is content in the superproject, so it rebases like any

@@ -96,6 +96,24 @@ Dynamic dispatch also prevents the compiler from choosing to inline a method's c
 ([ch18-02](https://doc.rust-lang.org/book/ch18-02-trait-objects.html)). That's exactly a
 Go interface value.
 
+```
+  generic: fn send_all<T: Codec>            trait object: &dyn Codec
+  monomorphised: one copy per type          one compiled function for every type
+
+  send_all with T = Ping → its own copy     ┌───────────┬────────────┐
+  send_all with T = …    → its own copy     │ data ptr  │ vtable ptr │
+                                            └─────┬─────┴──────┬─────┘
+  each copy optimised for its type,               │            │
+  calls direct and inlinable                      ▼            ▼
+                                            ┌──────────────┐ ┌──────────────────┐
+  cost: compile time, binary size           │ Ping { seq } │ │ Ping's methods:  │
+                                            └──────────────┘ │ encode           │
+                                                             │ name             │
+                                                             └──────────────────┘
+                                            cost: an indirect call per method,
+                                            and no inlining
+```
+
 ```rust
 let items: Vec<Box<dyn std::fmt::Display>> = vec![Box::new(1), Box::new("two"), Box::new(3.0)];
 ```
@@ -140,6 +158,20 @@ run time, where a Rust generic doesn't.
 > functions in traits in Rust 1.75 did not include support for using traits containing
 > async functions as dyn Trait." Check whether that's still true when you read this; it's
 > an area under active work.
+
+```mermaid
+flowchart TD
+    Q{"Need a mixed collection, a plugin<br/>point chosen at run time, or to stop<br/>one generic multiplying through<br/>a large codebase?"}
+    Q -->|no| GEN["<b>generic, T: Trait</b><br/>one copy per type, direct calls"]
+    Q -->|yes| DC{"Is the trait<br/>dyn compatible?"}
+    DC -->|yes| DYN["<b>dyn Trait</b><br/>Box&lt;dyn Trait&gt; or &amp;dyn Trait"]
+    DC -->|"no, because of<br/>an async fn"| AT["<b>async-trait</b> crate<br/>each method returns a boxed future"]
+    AT -.-> CK["check it's still needed:<br/>an area under active work"]
+
+    style GEN fill:#264653,stroke:#8ecae6,color:#fff
+    style DYN fill:#4a2545,stroke:#e0aaff,color:#fff
+    style AT fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.4 The standard traits you'll meet daily
 
@@ -221,6 +253,18 @@ note: required by a bound in `spawn`
 That's the race detector's job, done by the type checker, on every path, before the
 program exists. Go's race detector can only report races on code paths a test or a run
 actually executed.
+
+```mermaid
+flowchart TD
+    SP["thread::spawn(closure)<br/><i>declared with F: Send + 'static</i>"] --> CAP["everything the closure captures"]
+    CAP --> Q{"is every field Send,<br/>all the way down?<br/><i>an auto trait, derived<br/>from the fields</i>"}
+    Q -->|"yes: a struct of<br/>Strings and u64s"| OK["Send automatically<br/><b>compiles</b>"]
+    Q -->|"no: an Rc<br/>somewhere inside"| ERR["<b>E0277</b><br/>cannot be sent between threads safely<br/><i>the error names the type: Rc&lt;i32&gt;</i>"]
+    ERR -.-> WHEN["checked by the type checker,<br/>on every path, before the program exists"]
+
+    style ERR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style WHEN fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 `Send` and `Sync` don't make your program *correct*: you can still deadlock, and you can
 still have a logical race where two threads take turns in an order you didn't expect. The

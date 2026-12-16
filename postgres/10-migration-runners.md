@@ -41,6 +41,19 @@ has to be a convention: **an applied migration is never edited; a fix is a new
 migration.** It's the same discipline as never renumbering a field in a wire format, for
 the same reason. The reader, here the database, already acted on the old version.
 
+```mermaid
+flowchart TD
+    ED["an applied migration is edited<br/>to add a forgotten trigger"] --> FR["<b>fresh database</b><br/>runs the edited file:<br/>the trigger exists"]
+    ED --> EX["<b>every existing database</b><br/>the version is recorded as applied:<br/>the file is never opened again"]
+    EX --> NO["<b>no trigger, no error</b><br/>the environments have<br/>silently diverged"]
+    NO --> LATE["much later: a query comparing<br/>updated_at is wrong on production only"]
+    LATE -.-> MIS["'fixed' by switching to created_at,<br/>the real cause never found"]
+    EX -.->|"Flyway, Liquibase"| CK["the checksum changed:<br/>refuse to run"]
+
+    style NO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style CK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## Rule 2: know what "failed" leaves behind
 
 **golang-migrate** sets a dirty flag before running a migration. From its
@@ -69,6 +82,20 @@ idempotent re-run of an interrupted concurrent build "succeeds" over an INVALID 
 > it didn't stop partial failure from happening. For transactional migrations the two
 > are the same. For non-transactional ones, the job of noticing has moved from the tool
 > to you.
+
+```mermaid
+flowchart TD
+    F["a migration fails part-way"] --> TOOL{"which runner?"}
+    TOOL -->|golang-migrate| DIRTY["<b>the dirty flag persists</b><br/>no more migrations until someone<br/>fixes it by hand and runs force"]
+    TOOL -->|goose| TX{"run in a transaction?<br/><i>the default</i>"}
+    TX -->|yes| RB["<b>rolled back completely</b><br/>not recorded = not applied"]
+    TX -->|"no: marked NO TRANSACTION,<br/>e.g. CREATE INDEX CONCURRENTLY"| HALF["<b>some statements applied,<br/>none recorded</b><br/>the dirty state, with no flag"]
+    HALF -.-> IDEM["so every statement must be idempotent:<br/>IF NOT EXISTS or a catalog check<br/><i>and chapter 9's INVALID-index trap applies</i>"]
+
+    style DIRTY fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style RB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style HALF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Rule 3: migrations belong in the deploy, not in the app's startup
 
@@ -114,6 +141,21 @@ What happens next depends entirely on the bookkeeping table:
 - **goose** stores every version, so it can see the gap, and by default it refuses: "By
   default, Goose rejects missing (out-of-order) migrations with an error." The
   `-allow-missing` flag applies them.
+
+```
+  timestamp-numbered migrations, two branches
+
+              Mon          Wed          Thu           Fri
+  branch A    creates ─────────────────────────────── merges
+  branch B                 creates ──── merges
+  production                            applies B's   receives A's Monday migration,
+                                        Wednesday     older than one already applied
+                                        migration
+
+  golang-migrate   stores only the highest version   →  A's file is never applied, silently
+  goose            stores every applied version      →  sees the gap, rejects it with an error
+                                                         (-allow-missing applies it)
+```
 
 goose's README recommends a hybrid for exactly this: timestamps during development, then
 its `fix` command to rewrite them as sequential numbers before production. That only

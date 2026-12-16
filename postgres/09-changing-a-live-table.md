@@ -68,6 +68,30 @@ ALTER TABLE s ADD COLUMN z int;   -- fails fast instead of queueing everyone
 A migration that fails because it couldn't get its lock is safe to retry. An outage is
 not.
 
+```mermaid
+sequenceDiagram
+    participant A as session A
+    participant Q as lock queue on s
+    participant B as session B, the migration
+    participant C as session C
+    A->>Q: SELECT count(*) FROM s, transaction left open
+    Note over A,Q: A holds ACCESS SHARE
+    B->>Q: ALTER TABLE s ADD COLUMN z int
+    Note over Q,B: wants ACCESS EXCLUSIVE, conflicts with A: B waits
+    alt no lock_timeout
+        rect rgba(255, 143, 163, 0.18)
+        C->>Q: SELECT count(*) FROM s, wants ACCESS SHARE
+        Note over Q,C: compatible with A, but conflicts with<br/>B's queued request: C waits behind B
+        Q-->>C: ERROR: canceling statement due to statement timeout
+        end
+    else SET lock_timeout = '3s' on B's session
+        rect rgba(149, 213, 178, 0.18)
+        Q-->>B: aborted after 3s of waiting: safe to retry
+        C->>Q: SELECT count(*) FROM s runs alongside A
+        end
+    end
+```
+
 ## Building an index without blocking writes
 
 `CREATE INDEX CONCURRENTLY` takes `SHARE UPDATE EXCLUSIVE`, which blocks neither reads
@@ -103,6 +127,18 @@ transactions. Before each table scan, the index build must wait for existing
 transactions that have modified the table to terminate." A connection left idle inside a
 transaction stalls the build indefinitely. `idle_in_transaction_session_timeout` exists
 for exactly this.
+
+```mermaid
+flowchart LR
+    T1["transaction 1<br/>index entered in the<br/>catalogs as <b>invalid</b>"] --> W1["wait for existing<br/>transactions that<br/>modified the table"]
+    W1 --> S1["transaction 2<br/>table scan"]
+    S1 --> W2["wait again"]
+    W2 --> S2["transaction 3<br/>table scan"]
+    W1 -.-> IDLE["<b>a connection idle in a transaction<br/>stalls the build indefinitely</b><br/><i>idle_in_transaction_session_timeout</i>"]
+    W2 -.-> IDLE
+
+    style IDLE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### If it fails, it leaves an INVALID index behind
 
@@ -143,6 +179,20 @@ session, for example `options=-c statement_timeout=0` in the connection string.
 > SELECT indexrelid::regclass FROM pg_index WHERE NOT indisvalid;
 > DROP INDEX CONCURRENTLY IF EXISTS <name>;
 > ```
+
+```mermaid
+flowchart TD
+    CIC["CREATE INDEX CONCURRENTLY"] --> F{"fails part-way?<br/><i>deadlock, uniqueness violation,<br/>a statement_timeout cancel</i>"}
+    F -->|no| OK["valid index"]
+    F -->|yes| INV["<b>INVALID index left behind</b><br/>ignored for querying,<br/>still maintained on every write"]
+    INV --> RE{"re-run the migration"}
+    RE -->|"as written, with<br/>IF NOT EXISTS"| SKIP["NOTICE: already exists, skipping<br/>reports success, recorded as applied"]
+    SKIP --> STUCK["<b>INVALID for good</b>"]
+    RE -->|"first find NOT indisvalid,<br/>DROP INDEX CONCURRENTLY"| CIC
+
+    style INV fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style STUCK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ### One build per migration
 

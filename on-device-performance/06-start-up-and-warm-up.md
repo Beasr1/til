@@ -47,6 +47,32 @@ drivers. On iOS this cache survived installing the app over itself but not unins
 so a developer who reinstalls during testing never sees a cold start. Test start-up after
 uninstalling, on the oldest phone you support.
 
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "cold cache" as Cold
+    state "warm cache" as Warm
+    [*] --> Cold: fresh install
+    Cold --> Warm: pipelines compiled once
+    Warm --> Warm: app installed over itself (iOS)
+    Warm --> Cold: uninstalled (iOS)
+    Warm --> Cold: caches cleared
+    Warm --> Cold: OS update, probably (new drivers)
+    note left of Cold
+        151 pipelines
+        iPhone X 11.5 s
+        iPhone 14 Pro 3–6 s
+    end note
+    note right of Warm
+        iPhone X about 0.1 s
+        iPhone 14 Pro about 0.04 s
+    end note
+    classDef bad fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    class Cold bad
+    class Warm good
+```
+
 The options, roughly in order of how much they help:
 
 - **Compile less.** Every pipeline you don't need is one you don't compile. The SDK above
@@ -71,6 +97,25 @@ work the user was waiting for, drawing the first screen, queued behind work that
 needed for minutes. The fix was to compile the pipelines the current screen needs first and
 the rest afterwards. The general rule: at start-up, order work by when the user will need
 its result, and don't let background work share a queue with the first frame.
+
+```mermaid
+sequenceDiagram
+    participant S as Start-up work
+    participant M as Main thread
+    participant D as GPU kernel driver
+    rect rgba(255, 143, 163, 0.18)
+    S->>D: 158 pipeline creations, all started at launch
+    M->>D: allocate the first frame's texture
+    Note over M: no samples at all for 2.7 s<br/>blocked, not computing
+    D-->>M: texture, after the work queued ahead of it
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over S,D: the fix: order work by when the user needs its result
+    S->>D: the pipelines the current screen needs
+    M->>D: the first frame
+    S->>D: the rest, afterwards
+    end
+```
 
 ## 6.4 Warm-up is not representative, in both directions
 

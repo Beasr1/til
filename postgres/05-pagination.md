@@ -40,6 +40,20 @@ ORDER BY created_at DESC, id DESC
 
 Changing `DESC` to `ASC` doesn't help, because ties are just as tied in either direction.
 
+```mermaid
+flowchart TD
+    O["ORDER BY created_at<br/><i>an order, but not unique:<br/>rows share a timestamp</i>"] --> P3["page 3<br/>computed with one plan"]
+    O --> P4["page 4<br/>another plan, because<br/>the OFFSET differs"]
+    P3 --> D{"which of the tied<br/>rows came first?"}
+    P4 --> D
+    D --> BAD["<b>the two plans disagree</b><br/>same row on both pages,<br/>or on neither"]
+    BAD -.-> NOFIX["DESC → ASC: no help,<br/>ties are tied in either direction"]
+    BAD -.-> FIX["<b>a unique tiebreaker</b><br/>ORDER BY created_at DESC, id DESC"]
+
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## `OFFSET` also moves when the data moves
 
 Even with a total order, `OFFSET` counts positions, and positions shift when rows are
@@ -103,6 +117,21 @@ rows across the boundary, because the boundary is a value, not a position.
 > table where ten rows share a timestamp, a page boundary that falls inside them drops
 > up to nine of them for good. The tiebreaker has to be in the cursor, not just in the
 > `ORDER BY`.
+
+```
+  ORDER BY created_at DESC, id DESC: ten rows share the timestamp t   (ids illustrative)
+
+            …
+            (t, id 10)   ← the last row on the page: the cursor
+  ───────── page boundary ─────────────────────────────────────────────────────
+            (t, id 9)      WHERE created_at < t     excluded: not strictly less than t
+            (t, id 8)                               excluded
+             …                                      …
+            (t, id 1)                               excluded
+            (earlier rows) ← where that next page starts: nine rows lost for good
+
+            WHERE (created_at, id) < (t, 10)        (t, id 9) comes next: nothing lost
+```
 
 ## What keyset gives up
 

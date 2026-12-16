@@ -59,6 +59,21 @@ an RDAP server signals "no such registration" with **404** —
 > `something.io` tells you nothing. Check where the 404 came from — rdap.org itself, or
 > the registry's server after a redirect — and for ccTLDs use the registry's own lookup.
 
+```mermaid
+flowchart TD
+    Q["curl -sL https://rdap.org/domain/name"] --> K{"does rdap.org know an<br/>authoritative RDAP server<br/>for this TLD?<br/><i>registered with IANA</i>"}
+    K -->|no| N1["<b>404 from rdap.org itself</b><br/>tells you nothing —<br/>ccTLD coverage is patchy, e.g. .io"]
+    K -->|yes| RD["redirect to the registry's<br/>own RDAP server"]
+    RD --> R{"the registry answers"}
+    R -->|"a record, in JSON"| REG["registered"]
+    R -->|"404"| NR["no such registration"]
+    N1 -.-> CC["ccTLD: use the<br/>registry's own lookup"]
+    NR -.-> FW["<b>the final word:</b> the registrar's<br/>search box, at the moment you buy"]
+
+    style N1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FW fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The registrar's search box is the final word, because it asks the registry directly at
 the moment you buy.
 
@@ -202,6 +217,30 @@ This explains the order of operations every host asks for: **point DNS at the ho
 first**, then the host can pass HTTP-01 (because requests for your name now reach it) or
 it asks you for a TXT record. Until one succeeds, there's no certificate — and on a `.dev`
 domain (§5.5), no site.
+
+```mermaid
+sequenceDiagram
+    participant You
+    participant DNS as DNS provider
+    participant H as Host
+    participant CA as Certificate authority
+
+    You->>DNS: point the records at the host — first
+    You->>H: add the custom domain
+    H->>CA: ACME — request a certificate for your name
+    alt HTTP-01
+        CA->>H: GET http://your-name/.well-known/acme-challenge/…
+        Note over CA,H: reaches the host only because DNS already points there
+        H-->>CA: the token
+    else DNS-01
+        H->>DNS: publish a TXT record (you, or the host via API)
+        CA->>DNS: look up the TXT record
+    end
+    rect rgba(149, 213, 178, 0.18)
+    CA-->>H: certificate issued
+    end
+    Note over You,CA: until a challenge succeeds, no certificate — and on .dev, no site
+```
 
 Two more things worth knowing:
 

@@ -105,6 +105,16 @@ providing security.
 compute.** That is the definition of integrity and the boundary of it. Nothing derived
 purely from the data can tell you who produced the data.
 
+```mermaid
+flowchart LR
+    ED["anyone holding the payload<br/>edits it, or two bytes<br/>of the version"] --> RC["recomputes the CRC32,<br/>the size, the magic<br/><i>and, after one afternoon,<br/>the XORed second CRC</i>"]
+    RC --> PASS["<b>every check passes</b><br/><i>intact</i>"]
+    PASS -.-> WHO["who produced it?<br/><b>nothing derived purely<br/>from the data can say</b>"]
+
+    style PASS fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style WHO fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## What authenticity would actually require
 
 A signature, in the cryptographic sense: a value over the image that can only be produced
@@ -136,6 +146,23 @@ in-silicon bootloader.
 control. They defend against different attackers. If the device accepts any image with a
 valid CRC, then *any* software that can reach the bus can reflash it, and your host-side
 signature check is a policy your own tool follows and nobody else is bound by.
+
+```mermaid
+flowchart LR
+    subgraph HOSTSIDE["signature checked by the host tool only"]
+        direction TB
+        T1["your tool:<br/>verifies, then sends"] --> D1["device<br/>accepts any valid CRC"]
+        T2["<b>any other software<br/>that can reach the bus</b>"] --> D1
+        T2 -.-> N1["reflashes it: your check is a<br/>policy only your tool follows"]
+    end
+    subgraph DEVSIDE["signature checked by the bootloader: secure boot"]
+        direction TB
+        T3["any host,<br/>hostile ones included"] --> BL["<b>bootloader verifies</b><br/>before accepting or jumping<br/><i>the strong position, if<br/>the key is protected</i>"]
+    end
+
+    style T2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Where the trust boundary actually ends up
 

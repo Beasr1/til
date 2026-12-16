@@ -132,6 +132,23 @@ If Alice reads you the digest over a phone call you trust, and the download you 
 an untrusted mirror matches it, then the hash's resistance properties do real work: the
 mirror couldn't have produced different bytes with that digest.
 
+```mermaid
+flowchart LR
+    subgraph NEXT["digest published next to the data"]
+        direction TB
+        A1["attacker replaces the file"] --> A2["runs SHA-256 on their version<br/>and replaces the digest too"]
+        A2 --> A3["<b>the digest matches</b><br/><i>collision resistance never<br/>comes into play</i>"]
+    end
+    subgraph TRUST["digest over a channel the attacker can't touch"]
+        direction TB
+        B1["Alice reads you the digest<br/>over a phone call you trust"] --> B2["the download from an<br/>untrusted mirror matches it"]
+        B2 --> B3["<b>same bytes as Alice's</b><br/><i>the mirror couldn't produce different<br/>bytes with that digest</i>"]
+    end
+
+    style A3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style B3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Notice what just happened. To make the hash useful you needed a second, authenticated
 channel from Alice. Doing that for every file, for every reader, doesn't scale. What you
 want is a way to make *the digest itself* carry proof of where it came from. That's the

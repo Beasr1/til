@@ -104,6 +104,18 @@ backend and a client pinning the wrong environment's key all look the same, a de
 on the first message. Name that error clearly in logs ("reply did not open: wrong pinned key or
 wrong server?").
 
+```mermaid
+flowchart LR
+    I1["an impostor server"] --> NO
+    I2["a misconfigured backend"] --> NO
+    I3["a client pinning the wrong<br/>environment's key"] --> NO
+    NO["no matching D1 and K1:<br/>the two sides derive<br/>different keys"] --> FAIL["<b>the first encrypted reply<br/>fails to open</b>"]
+    FAIL -.-> LOG["one symptom for all three —<br/>name it in the logs:<br/><i>reply did not open: wrong pinned key or wrong server?</i>"]
+
+    style FAIL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style LOG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 **Size.** The request grows by about 2.3 KB (`k.pub` 1,184 B, `c1` 1,088 B), the reply by about
 1.1 KB (`c2` 1,088 B, `f.pub` 32 B). Later messages don't grow at all: the post-quantum cost is
 paid once per session.

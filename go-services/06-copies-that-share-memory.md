@@ -52,6 +52,24 @@ harmless. Only writing *into* the shared bytes leaked. Whether a "copy" is safe 
 whether the code downstream assigns new values or mutates in place, and that's usually
 several function calls away from the copy.
 
+```
+after cp := orig and the five lines above
+
+ orig.ID        "a"
+ cp.ID          "b"                      each has its own value
+
+ orig.Tags      [ ptr │ len │ cap ] ──┐
+                                      ├──▶ [ "y" ]                   one backing array
+ cp.Tags        [ ptr │ len │ cap ] ──┘
+
+ orig.Meta      [ ptr ] ──────────────┐
+                                      ├──▶ map[photo:watermarked]    one hash table
+ cp.Meta        [ ptr ] ──────────────┘
+
+ orig.Snapshot  [ ptr │ len │ cap ] ─────▶ {"PHOTO":"raw"}           the shared bytes, written in place
+ cp.Snapshot    [ ptr │ len │ cap ] ─────▶ {"photo":"watermarked"}   reassigned: a new slice, safe
+```
+
 ## JSON documents are the common case
 
 The type that causes this most is the generic JSON document: `map[string]any`, possibly
@@ -65,6 +83,17 @@ c2["doc"].(map[string]any)["photo"] = "watermarked"
 ```
 
 `maps.Clone` and `slices.Clone` are **shallow**. They copy one level.
+
+```
+ o2 ──▶ ┌──────────────┐
+        │ "doc": ──────┼──┐
+        └──────────────┘  │
+                          ├──▶ ┌──────────────────────────┐
+ c2 ──▶ ┌──────────────┐  │    │ "photo": "watermarked"   │  one inner map, shared
+        │ "doc": ──────┼──┘    └──────────────────────────┘
+        └──────────────┘
+        maps.Clone(o2): a new top level, nothing below it
+```
 
 ## Ways to get a real copy
 

@@ -79,6 +79,26 @@ For most applications SSRF is a bug that slipped in. For an orchestration engine
 URLs that other people typed *is the feature*, so the defence can't be "don't do that" — it
 has to be a limit the engine enforces on every call.
 
+```mermaid
+flowchart LR
+    AUTH["a workflow author<br/><i>types the URL</i>"] -->|"a string in a config"| ENG
+    subgraph NET["your private network"]
+        ENG["<b>the engine</b><br/>resolves the name and sends the request,<br/>from its own privileged position"]
+        META["<b>cloud metadata</b><br/>169.254.169.254 and the rest<br/><i>an ordinary GET returns a credential</i>"]
+        ADMIN["<b>an admin interface on loopback</b><br/><i>Envoy's can shut the server down</i>"]
+        DBS["databases, caches<br/><i>trust anything from a neighbour</i>"]
+    end
+    ENG -->|"what the feature is for"| PUB["a public API"]
+    ENG -->|"a different string"| META
+    ENG --> ADMIN
+    ENG --> DBS
+    AUTH -.->|"can't reach these themselves"| NET
+
+    style NET fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style META fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ADMIN fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## 5.2 Why validating the URL string doesn't work
 
 The instinct is to vet the string: parse the URL, pull out the host, reject it if it's
@@ -132,6 +152,24 @@ did. The technique is old and well documented (Jackson, Barth, Bortz, Shao, Bone
 > before the packet leaves. The fix isn't a better parser. It's to move the check to the
 > last possible moment — the address the socket is about to connect to — so that what you
 > check and what you use are the same thing.
+
+```mermaid
+sequenceDiagram
+    participant V as Engine (validator)
+    participant DNS as Attacker's DNS
+    participant DL as Engine (dialler)
+    participant LB as 127.0.0.1
+    V->>DNS: resolve the name
+    DNS-->>V: a public address
+    Note over V: time of check: it passes
+    DL->>DNS: resolve the name again
+    DNS-->>DL: 127.0.0.1
+    Note over DL: the fix checks here (§5.3): the address<br/>the socket is about to connect to
+    rect rgba(255, 143, 163, 0.18)
+    DL->>LB: connect and send the request
+    Note over DL,LB: time of use: the string never changed,<br/>the mapping under it did
+    end
+```
 
 This is OWASP's "Case 2": an application that may be asked to call *any* external URL,
 where an allow-list of destinations isn't available. Its guidance is to validate, then
@@ -652,6 +690,22 @@ literal that the resolver guard never inspected. Setting `redirect::Policy::none
 it — the client returned the `302` unfollowed — which is why the Rust guard disables
 redirects and re-validates each hop itself.
 
+```mermaid
+flowchart LR
+    HOST{"the URL's host"} -->|"a name"| DNS["resolve the name"]
+    HOST -->|"an IP literal:<br/>nothing to resolve"| SOCK
+    DNS --> SOCK["create the socket<br/><i>the resolved address is known</i>"]
+    SOCK --> CONN["connect"]
+    CONN --> REQ["send the request"]
+
+    DNS -.- RS["<b>Rust, reqwest: Resolve</b><br/>never sees a literal,<br/>or a redirect to one"]
+    SOCK -.- GOH["<b>Go: net.Dialer.Control</b><br/><b>libcurl: OPENSOCKETFUNCTION</b><br/><i>before connect</i>"]
+    CONN -.- NDH["<b>Node: net.BlockList</b><br/><i>at connect, after lookup</i>"]
+    REQ -.- PRE["<b>libcurl: PREREQFUNCTION</b><br/><i>after connect, before the request</i>"]
+
+    style RS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > ⚠️ **Two silent holes to know about.** In Rust, a custom `Resolve`/`dns_resolver` alone
 > does not guard IP-literal URLs; pair it with an up-front literal check *and* disabled
 > redirects. In Node, `tls.connect()` silently ignores the `blockList` option — the
@@ -695,6 +749,30 @@ and the other schemes a general client may support, which OWASP calls out as SSR
 libcurl's `CURLOPT_PROTOCOLS_STR` and `CURLOPT_REDIR_PROTOCOLS_STR` do this directly;
 `code.dny.dev/ssrf` even defaults to allowing only ports 80 and 443 (measured: it refused a
 connection to `127.0.0.1:18080` on the *port* before the IP check ran).
+
+The whole client, gate by gate:
+
+```mermaid
+flowchart TD
+    URL["a URL a workflow author typed"] --> SCH{"scheme http or https,<br/>on an allowed port?"}
+    SCH -->|"no: file:, gopher:, dict: …"| REF["refused"]
+    SCH -->|yes| PX["<b>no proxy from the environment</b><br/><i>or the check sees the proxy's address</i>"]
+    PX --> RES["resolve the host"]
+    RES --> IP{"<b>at connection time:</b><br/>is the resolved IP public?<br/><i>IPv4-mapped IPv6 unmapped first</i>"}
+    IP -->|no| REF
+    IP -->|yes| CON["connect and send the request"]
+    CON --> RD{"a redirect?"}
+    RD -->|"yes, within the hop limit:<br/>the whole policy again"| SCH
+    RD -->|"past the limit"| REF
+    RD -->|no| CAP{"body under the size cap?"}
+    CAP -->|no| REF
+    CAP -->|yes| DONE(["the step gets its response"])
+    IP -.-> ALLOW["the one exception: an exact ip:port<br/>in Guard.Allow, from the engine's own<br/>config. Empty in production"]
+    CON -.-> DL["one deadline over the whole call:<br/>connect, every redirect, the body"]
+
+    style IP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PX fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 5.8 Allow-lists vs block-lists
 
@@ -891,6 +969,20 @@ Both servers did what their documentation says:
 > upstream's hostname. The same escaped value was harmless to Go's mux and a traversal
 > through nginx.
 
+```mermaid
+flowchart LR
+    VAL["the value ../admin,<br/>escaped: ..%2Fadmin"] --> PATH["/v1/users/..%2Fadmin/orders"]
+    PATH --> GOM["<b>Go ServeMux</b><br/>%2F is not a separator"]
+    PATH --> NGU["<b>nginx, proxy_pass with a URI part</b><br/>decodes %XX, then resolves . and .."]
+    PATH --> NGN["<b>nginx, no URI part</b><br/>passes it as the client sent it"]
+    GOM --> GOR["the user's orders,<br/>with id = ../admin"]
+    NGU --> NGR["<b>/v1/admin/orders</b><br/>another endpoint, called<br/>with the engine's credentials"]
+    NGN --> NGNR["unchanged"]
+
+    style GOR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NGR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 So refuse. A path value that's empty, `.` or `..`, or that holds `/` or `\`, fails the
 step. Backslash is included because some servers treat it as a separator too; I didn't test
 one here. The rule has a cost: a parameter that legitimately spans segments, such as a file
@@ -1052,6 +1144,8 @@ flowchart LR
     r0 -->|"h:1"| r1["run, hop 1"]
     r1 -->|"…"| r7["run, hop 7"]
     r7 -->|"h:8"| refused["refused before a run starts"]
+
+    style refused fill:#1b4332,stroke:#95d5b2,color:#fff
 ```
 
 **Where the count rides.** A header of your own works only between your own servers: it

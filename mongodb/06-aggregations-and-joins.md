@@ -75,6 +75,23 @@ About 40,000 documents read against 88, for the same answer. A grows with the si
 steps collection; B grows with the number of orders in the range. That's the whole point:
 **the driving collection should be the one whose `$match` the index can answer.**
 
+```mermaid
+flowchart LR
+    subgraph PA["A: driven from the child (steps)"]
+        direction TB
+        A1["read <b>every step</b><br/>collection scan<br/><i>docs 20,000</i>"] --> A2["$lookup each one's order<br/><i>one join per step</i>"] --> A3["$unwind"] --> A4["$match o.tenant, o.createdAt<br/><i>filters what was already joined</i>"] --> A5(["80"])
+    end
+    subgraph PB["B: driven from the parent (orders)"]
+        direction TB
+        B1["$match tenant, createdAt<br/><b>on the index</b><br/><i>8 orders</i>"] --> B2["$lookup their steps<br/>on order_1<br/><i>80 steps</i>"] --> B3["$group, sum the sizes"] --> B4(["80"])
+    end
+    PA -.-> GA["grows with the size of<br/>the steps collection"]
+    PB -.-> GB["grows with the number<br/>of orders in the range"]
+
+    style A1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style B1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 When the question really is about the child (group steps by kind, say), there are two good
 shapes:
 
@@ -135,6 +152,25 @@ Reproduced after inserting one duplicate `s0` step for one order: this pipeline 
 Two habits go with it. Decide what you're counting (orders that reached a step, or step
 events) and count that entity, not rows of a join. And for "has no match", the same shape
 works with `{ "hit.0": { $exists: false } }`.
+
+```mermaid
+flowchart LR
+    ORD["an order with <b>two</b><br/>matching s0 steps"]
+    ORD --> U1
+    ORD --> L1
+    subgraph UNW["$lookup all steps, $unwind, $match"]
+        direction TB
+        U1["one row <b>per match</b>"] --> U2["two rows for one order<br/>count: <b>101</b>"]
+        U1 -.-> U3["an order with no match:<br/>no row at all, an inner join"]
+    end
+    subgraph LIM["$lookup with $match and $limit: 1, then hit.0 exists"]
+        direction TB
+        L1["each lookup stops<br/>at the first match"] --> L2["one row per order<br/>count: <b>100</b>"]
+    end
+
+    style U2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style L2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Stage order, recapped
 

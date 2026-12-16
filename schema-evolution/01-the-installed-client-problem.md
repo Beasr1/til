@@ -22,6 +22,18 @@ So the requirement is uncomfortable but simple:
 > **Every version of the format must be readable by every reader you have ever
 > shipped.** Not "the previous one" — every one that is still out there.
 
+```
+  time ─────────────────────────────────────────────────────────────────►
+
+  your writer       v1 ──────── v2 ──────── v3 ──────── v4  ← tomorrow's release
+                                                        │
+  installed on A    v1 ═════════════════════════════════▼═════════  eighteen months old
+  installed on B                v2 ═════════════════════▼═════════
+  installed on C                            v3 ═════════▼═════════
+
+  v4's data reaches every one of them, and every one must read it
+```
+
 ## Why your tests never catch this
 
 Sit with why this class of bug survives good engineering practice, because it
@@ -61,6 +73,17 @@ thing usefully: recognise that a field it doesn't know is present, skip over it,
 and carry on with the fields it does know. For that to work, the encoding must
 tell it the field's *number* and *how long it is*, and nothing else about it needs
 to be comprehensible.
+
+```mermaid
+flowchart TD
+    NX["the next field in the data:<br/>its <b>number</b>, its <b>length</b>, its bytes"] --> Q{"a number this<br/>reader knows?"}
+    Q -->|"yes: 1, 2 or 3"| RD["read it as the<br/>schema says"]
+    Q -->|"no: 4"| SK["<b>skip</b> that many bytes<br/>and carry on"]
+    RD --> NX
+    SK --> NX
+
+    style SK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 This is why the field name is irrelevant on the wire. The name exists for the
 programmer; it is compiled away. Cap'n Proto's language reference says so
@@ -260,6 +283,19 @@ wrong thing — and the leaked-PII item in that list is the concrete version of 
 a field that used to hold something innocuous now carries something sensitive, and
 every old reader routes it wherever the old field went, including into logs.
 
+```mermaid
+flowchart TD
+    SW["swap fields 5 and 6 so the<br/>schema reads in a nicer order"] --> NW["the new writer sends the<br/>email address as <b>field 5</b>"]
+    NW --> OR["an old reader looks up field 5:<br/>retryCount, an integer"]
+    OR --> Q{"do the bytes parse<br/>as the old type?"}
+    Q -->|no| ERR["<b>parse error</b><br/>the best case: visible"]
+    Q -->|yes| BAD["<b>a number derived from an email<br/>address sits in a counter</b><br/>nothing errors"]
+    BAD -.-> PII["the general form: something sensitive<br/>in a field that held something innocuous,<br/>routed wherever the old field went, logs included"]
+
+    style ERR fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style BAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## The rules, and why each one exists
 
 Cap'n Proto states its safe changes as a closed list and then closes the door:
@@ -325,6 +361,20 @@ reader that hasn't relaxed yet. The general form: **relaxing is safe once every
 reader that enforces the rule has relaxed it, and only then may writers stop
 sending the field.** Tightening breaks old writers straight away, whatever the
 order.
+
+```mermaid
+flowchart TD
+    C{"which direction?"}
+    C -->|"tighten:<br/>optional to required"| T["<b>breaks every old writer</b><br/>that doesn't send it<br/><i>straight away, whatever the order</i>"]
+    C -->|"relax:<br/>required to optional"| W{"who enforces<br/>the rule?"}
+    W -->|"only the server<br/>a request API, AIP-203"| S["a server change:<br/>old clients that keep<br/>sending it are unaffected"]
+    W -->|"every reader, at parse time<br/>proto2"| P["writers keep sending it until<br/>every enforcing reader has relaxed"]
+    S -.-> G["safe once every reader that enforces<br/>the rule has relaxed it, and only<br/>then may writers stop sending it"]
+    P -.-> G
+
+    style T fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style G fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Which leads to the practical problem. A required rule is rarely enforced in one
 place:

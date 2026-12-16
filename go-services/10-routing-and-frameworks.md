@@ -133,6 +133,20 @@ module declaring `go 1.21`, built with Go 1.26.9 and no GODEBUG set, printed the
 compiles and registers every route. `go vet` flags a call to `r.PathValue` in such a module
 ("requires go1.22 or later"), but a method inside a pattern is just part of a string.
 
+```mermaid
+flowchart TD
+    A1["GODEBUG=httpmuxgo121=1<br/>set by hand"] --> OLD["<b>the old mux</b>"]
+    A2["<b>go.mod says go 1.21</b><br/>nothing set: GODEBUG defaults<br/>follow the go line"] --> OLD
+    OLD --> P["GET /items/{id} is read as host plus path:<br/>it waits for a host called 'GET '"]
+    P --> R1["<b>404</b> for every request that had matched"]
+    OLD --> R2["the conflicting pair registers<br/>without complaint"]
+    OLD --> R3["r.Pattern stays empty"]
+    A2 -.-> QUIET["compiles and registers every route<br/><i>go vet flags only r.PathValue</i>"]
+
+    style A2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The [GODEBUG policy](https://go.dev/doc/godebug) keeps compatibility settings "for a minimum of
 two years (four Go releases)". Four releases after 1.22 is 1.26, so this one is past its
 guarantee. Go 1.27 removed several other 1.22-era settings and kept it, but treat it as a
@@ -238,6 +252,23 @@ A `-race` build reports `(*Context).Param` in the goroutine racing with `(*Conte
 `(*Engine).ServeHTTP`. It's [chapter 6](06-copies-that-share-memory.md)'s shared-memory bug
 stretched over time: two requests, one struct.
 
+```mermaid
+sequenceDiagram
+    participant E as engine.ServeHTTP
+    participant P as sync.Pool
+    participant G as goroutine started by request 1's handler
+    E->>P: request 1, /users/u0: pool.Get()
+    P-->>E: c, reset for request 1
+    E->>G: the handler starts it, to read c.Param("id") 5 ms later
+    E->>P: the handler returned: pool.Put(c)
+    E->>P: request 2, /users/u71: pool.Get()
+    P-->>E: the same c, reset for request 2
+    rect rgba(255, 143, 163, 0.18)
+    G->>G: c.Param("id") reads u71, another request's id
+    end
+    Note over E,G: kept c: 490 of 500 goroutines read another request's id. With c.Copy(): 0 of 500
+```
+
 ### `c` is a `context.Context` that doesn't follow the request
 
 `*gin.Context` implements `context.Context`, so `db.QueryContext(c, …)` compiles. Each of the four
@@ -287,6 +318,21 @@ So the default protects one documented pattern by disconnecting cancellation eve
 With the flag set, give background work a context of its own.
 `context.WithoutCancel(c.Request.Context())` keeps the values and drops the cancellation, and a
 `context.WithTimeout` on top of it bounds the work again.
+
+```mermaid
+flowchart TD
+    Q{"what does the handler pass<br/>to its database call?"}
+    Q -->|"c"| F{"engine.ContextWithFallback?"}
+    F -->|"false, the default"| CUT["<b>cut off from the request</b><br/>Done() is nil, Err() is nil, no deadline,<br/>Value() finds only gin's own keys"]
+    F -->|"true"| FOL["<b>follows c.Request.Context()</b>"]
+    Q -->|"c.Request.Context()"| FOL
+    CUT -.-> E1["runs on after the client goes,<br/>ignores a TimeoutHandler deadline,<br/>can't see a trace span from net/http middleware"]
+    FOL -.-> BG["background work then needs its own:<br/>WithoutCancel(c.Request.Context()),<br/>with a WithTimeout on top"]
+
+    style CUT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FOL fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BG fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ### What it brings with it
 
@@ -389,6 +435,25 @@ The last line is an authentication bypass that compiles, serves 200s, and looks 
 file, because `reports` is visibly a child of `api`. chi refuses this ordering outright: `Use` after
 a route has been added panics with "chi: all middlewares must be defined before routes on a mux"
 ([`mux.go:101-103`](https://github.com/go-chi/chi/blob/v5.5.0/mux.go#L101-L103)).
+
+```mermaid
+flowchart TD
+    S1["r.GET(#quot;/early#quot;)"] -.->|"copies r's list: empty"| C1["/early → h<br/>audited=false"]
+    S1 --> S2["r.Use(audit)"]
+    S2 --> S3["r.GET(#quot;/late#quot;)"]
+    S3 -.->|"copies r's list"| C2["/late → audit, h"]
+    S3 --> S4["api := r.Group(#quot;/api#quot;)<br/>copies r's list: audit"]
+    S4 --> S5["<b>reports := api.Group(#quot;/reports#quot;)</b><br/>copies api's list as it is now: audit"]
+    S5 --> S6["api.Use(identity, token)<br/>appends to api's list only"]
+    S6 --> S7["reports.GET(#quot;/daily#quot;)"]
+    S7 -.->|"copies reports' list"| C3["<b>/api/reports/daily → audit, h</b><br/>no identity, no token check"]
+    S7 --> S8["api.GET(#quot;/orders#quot;)"]
+    S8 -.->|"copies api's list"| C4["/api/orders → audit, identity, token, h"]
+
+    style S5 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style C3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C4 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 **3. The wrong order.** Middleware runs in the order it was attached. A token check that needs the
 organisation the identity middleware sets has to come after it. Attached as
@@ -618,6 +683,22 @@ Where that leaves a decision:
   reviews it faster. The price is a handler type nothing else accepts, middleware written for
   `http.Handler` that you can't use directly, and a 19-module tree with a `go 1.25` floor. Then set
   `ContextWithFallback = true` and `HandleMethodNotAllowed = true` where the engine is built.
+
+```mermaid
+flowchart TD
+    START["a new Go service needs a router"] --> Q1{"does the team know gin well,<br/>or want binding, validation<br/>and rendering wired in?"}
+    Q1 -->|yes| GIN["<b>gin</b><br/>then set ContextWithFallback = true<br/>and HandleMethodNotAllowed = true"]
+    Q1 -->|no| Q2{"writing groups, sub-routers and<br/>per-group middleware by hand?"}
+    Q2 -->|no| MUX["<b>http.ServeMux</b><br/>nothing to update or scan,<br/>the strictest route table"]
+    Q2 -->|yes| CHI["<b>chi</b><br/>handlers keep their type<br/>and their r.PathValue calls"]
+    MUX -.->|"later, once groups are written by hand:<br/>a cheap move"| CHI
+    GIN -.-> PRICE["a handler type nothing else accepts,<br/>no direct use of http.Handler middleware,<br/>19 modules and a go 1.25 floor"]
+
+    style MUX fill:#264653,stroke:#8ecae6,color:#fff
+    style CHI fill:#264653,stroke:#8ecae6,color:#fff
+    style GIN fill:#4a2545,stroke:#e0aaff,color:#fff
+    style PRICE fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 > **Teacher's aside.** People compare routers on speed, because it's the number in every README,
 > and on syntax, because it's what the examples show. The choice that lasts is the handler

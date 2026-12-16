@@ -64,6 +64,20 @@ only by √k (Zalka, ["Grover's quantum searching algorithm is optimal"](https:/
 where Category 1 is defined as "key search on a block cipher with a 128-bit key", AES-128
 itself (Table 1). AES-256 is Category 5.
 
+```mermaid
+flowchart TD
+    QC["a large quantum computer"]
+    QC --> SH["<b>Shor</b><br/>factoring and discrete logarithms<br/>in polynomial time"]
+    QC --> GR["<b>Grover</b><br/>brute-force search, quadratically faster<br/><i>steps run one after another,<br/>k machines speed it up only by √k</i>"]
+    SH --> PK["<b>public key</b><br/>RSA · DH, X25519, ECDH<br/>ECDSA, Ed25519 · DSA"]
+    PK --> BR["<b>broken</b><br/>the private key falls out of the public key<br/><i>bigger keys don't help</i>"]
+    GR --> SYM["<b>symmetric and hash-based</b><br/>AES, ChaCha20<br/>SHA-256, HMAC, HKDF"]
+    SYM --> OK["<b>still fine</b><br/>AES-128: weakened on paper, still Category 1<br/>AES-256, ChaCha20: Category 5<br/>SHA-256, HMAC, HKDF: ample margin"]
+
+    style BR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 | Primitive | Broken by | Effect of a large quantum computer | What to do |
 |---|---|---|---|
 | X25519, ECDH, finite-field DH | Shor | **Broken** | Replace or combine with ML-KEM ([file 06](06-kems-and-ml-kem.md), [07](07-hybrid-key-exchange.md)) |
@@ -161,6 +175,20 @@ sealed under a key derived from a session token.
 4. **Break the envelope's X25519** with Shor. The server key is static, so one break serves
    every session ever recorded.
 5. **Decrypt every upload.**
+
+```mermaid
+flowchart TD
+    REC["a recording of the app's traffic"]
+    REC --> S1["<b>1 · break the TLS key exchange</b><br/><i>Shor</i>"]
+    S1 --> S2["<b>2 · recover the token from its hash</b><br/><i>offline guessing, no quantum computer</i>"]
+    S2 --> S3["<b>3 · open the envelope's handshake</b><br/><i>with the token-derived key</i>"]
+    S3 --> S4["<b>4 · break the envelope's X25519</b><br/><i>Shor — the server key is static,<br/>so one break serves every recorded session</i>"]
+    S4 --> S5["<b>5 · decrypt every upload</b>"]
+    S1 -.-> FIX["cheapest single fix:<br/>make this key exchange hybrid"]
+
+    style S5 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style FIX fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Two lessons. First, the inner envelope added a classical work factor of about 2^62, and no
 quantum resistance: every public-key step in the chain falls to Shor. Layers of classical

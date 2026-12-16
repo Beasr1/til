@@ -28,6 +28,21 @@ than machine-generated headers that are based on your actual Rust code"
 generates foreign-language bindings targeting Rust libraries", with "full support for Kotlin,
 Swift and Python" ([UniFFI](https://mozilla.github.io/uniffi-rs/latest/)).
 
+```mermaid
+flowchart LR
+    K["Kotlin"] --> JNI["<b>JNI</b><br/>functions registered by name and signature,<br/>Java fields looked up by name"]
+    S["Swift"] --> HDR["a C header<br/><i>cbindgen generates it</i>"] --> CABI["<b>C ABI</b><br/>plain C functions"]
+    J["JavaScript"] --> GLUE["generated JS glue<br/><i>wasm-bindgen</i>"] --> WASM["<b>WebAssembly</b>"]
+    JNI --> CORE["<b>the shared core</b>"]
+    CABI --> CORE
+    WASM --> CORE
+    UNI["UniFFI: generated bindings<br/>for Kotlin and Swift"] -.-> K
+    UNI -.-> S
+    CORE -.-> ENC["only integers, floats and pointers<br/>(numbers on the web) cross natively.<br/>Strings, structs, lists, errors and callbacks<br/>are encoded by the binding:<br/><b>where most of the bugs are</b>"]
+
+    style ENC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 3.2 How bindings fail
 
 The survey of the three legacy SDKs from [file 01](01-foundations.md) catalogued what had gone
@@ -63,6 +78,19 @@ error value instead of an abort. In Rust that's `std::panic::catch_unwind`; JNI 
 often provide a wrapper that does it. Then treat every caught panic as a bug to fix, because
 the state behind it may be inconsistent.
 
+```mermaid
+flowchart TD
+    IN["an unexpected value from the server:<br/>a null string, an unknown enum value"] --> P["the core panics"]
+    P --> Q{"caught at the<br/>entry point?"}
+    Q -->|no| AB["reaches an extern #quot;C#quot; function:<br/>since Rust 1.81, <b>the process aborts</b><br/><i>and the process is someone else's app</i>"]
+    Q -->|"yes: catch_unwind"| EV["<b>an error value</b><br/>crosses the boundary instead"]
+    EV -.-> FIX["still a bug to fix:<br/>the state behind it may be inconsistent"]
+
+    style AB fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style EV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FIX fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 **One owner per allocation.** Whatever allocates memory frees it. If the core hands out a
 pointer, it also exports the function that frees it, and documents which one. Never free on
 the other side, and never free a pointer as a different type than it was created as. The
@@ -96,6 +124,31 @@ Rules that follow:
 - **Platform calls that need a specific thread go through the platform layer.** iOS's UI calls
   must run on the main thread; the platform layer queues them there, and the core never
   assumes it's on it.
+
+```mermaid
+sequenceDiagram
+    participant H as Host's main thread
+    participant SDK as SDK
+    participant S as Server
+    rect rgba(255, 143, 163, 0.18)
+    Note over H,S: two legacy SDKs: start blocks the caller's thread
+    H->>SDK: start
+    SDK->>S: round trip 1
+    S-->>SDK: reply
+    SDK->>S: round trip 2
+    S-->>SDK: reply
+    SDK-->>H: returns
+    Note over H: stuck through both round trips
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over H,S: the rules: no exported call blocks on I/O
+    H->>SDK: start, as a suspend function, async function or promise
+    Note over H: free while it waits
+    SDK->>S: requests, on the core's own threads
+    S-->>SDK: replies
+    SDK-->>H: the result, on one documented thread
+    end
+```
 
 > **Teacher's aside.** People design the boundary last, as plumbing, and end up exporting the
 > core's internal API function by function. Design it first, as a product: the smallest set of

@@ -55,6 +55,21 @@ are cached. To reset them, use the `reset` API"
 [GitHub](https://github.com/react-hook-form/documentation/blob/master/src/content/docs/useform.mdx)).
 Two entry points, so two places to forget a conversion — unless both call `toForm`.
 
+```mermaid
+flowchart LR
+    API[("API record<br/><i>code: 4</i>")] --> TF["<b>toForm</b><br/>every conversion, once"]
+    TF --> DV["useForm({ defaultValues })<br/><i>cached</i>"]
+    TF --> RS["reset(...)<br/><i>after a refetch</i>"]
+    DV --> FORM["form state<br/><i>docType: '4'</i>"]
+    RS --> FORM
+    FORM --> FF["<b>fromForm</b><br/>the inverse"] --> OUT[("sent back<br/>to the API")]
+    RS -.-> DRIFT["if reset() keeps its own copy<br/>of the mapping instead: fixed once,<br/>found again months later"]
+
+    style TF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DRIFT fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 The same docs warn about the `values` prop, which re-fills the form when its input changes: it
 "replaces anything the user has typed", so if a query refetches on window focus (file 02 §2.2)
 the user's edits vanish unless you set `resetOptions: { keepDirtyValues: true }`.
@@ -100,6 +115,24 @@ function commit() {                                                // on blur or
 }
 ```
 
+```mermaid
+flowchart LR
+    subgraph PARSE["parse on every keystroke"]
+        direction TB
+        K1["the user types '.'"] --> P1["parseFloat('.') is NaN<br/>NaN #124;#124; 0 is 0"]
+        P1 --> S1["state becomes 0"] --> R1["<b>the re-render shows 0</b><br/>the keystroke is gone"]
+    end
+    subgraph TEXT["raw text is the state"]
+        direction TB
+        K2["the user types '.45'"] --> S2["state is the text '.45'<br/><i>never parsed on a keystroke</i>"]
+        S2 --> C2["on blur or submit:<br/>Number(text), empty or<br/>not finite is an error"]
+        C2 --> OK2["<b>save(n)</b><br/>or 'Enter a number'"]
+    end
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 Using a text input with `inputMode="decimal"` (which asks mobile keyboards for digits) avoids the
 bad-input layer entirely. Two more facts from the same section of the standard:
 
@@ -143,6 +176,22 @@ type Field<T> =
 
 Adding and removing are now things the user *does*, recorded in state, rather than guesses made
 from whether the box happens to be empty.
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "<b>absent</b><br/>UI shows Add<br/>fromForm omits the key" as absent
+    state "<b>present</b><br/>UI shows the input and Remove<br/>fromForm sends the value, null and empty string included" as present
+    state "<b>removing</b><br/>UI shows Restore<br/>fromForm sends null" as removing
+    [*] --> absent: key not in the record
+    [*] --> present: key in the record
+    absent --> present: Add
+    present --> removing: Remove
+    removing --> present: Restore
+
+    classDef good fill:#1b4332,stroke:#95d5b2,color:#fff
+    class absent good
+```
 
 The chip input is the same idea in a different costume. The pending text in the input box is part
 of the form's value, even though it hasn't become a chip. On submit, trim it, validate it, and

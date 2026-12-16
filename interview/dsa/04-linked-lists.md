@@ -159,6 +159,22 @@ step   prev   cur   rest           reversed part      still to do
 cur is nil → return prev = 3
 ```
 
+The same three steps as arrows, one turned round per step:
+
+```
+start         nil       1 ────► 2 ────► 3 ────► nil
+              prev     cur
+
+after step 1  nil ◄──── 1       2 ────► 3 ────► nil
+                       prev    cur
+
+after step 2  nil ◄──── 1 ◄──── 2       3 ────► nil
+                               prev    cur
+
+after step 3  nil ◄──── 1 ◄──── 2 ◄──── 3       nil
+                                       prev     cur
+```
+
 **Complexity:** O(n) time, O(1) space. A recursive version is shorter but uses O(n) stack,
 which for a 10^5-node list is a real risk in some languages
 ([file 01 §1.4](01-foundations.md#space-complexity)).
@@ -248,6 +264,17 @@ So walking `μ` steps from the meeting point (which is `a` steps into the loop) 
 to the entry. Start one pointer at the head and one at the meeting point, move both one step at
 a time, and they meet at the entry.
 
+```
+         μ steps                   a steps
+head ──────────────────► entry ──────────────────► meet
+                           ▲                        │
+                           └── the loop: λ nodes ───┘
+
+phase 1  slow has walked μ + a, fast 2(μ + a); the difference is whole laps, kλ
+phase 2  p starts at head, slow stays at meet; both move one step at a time.
+         after μ steps p is at entry, and slow is a + μ = kλ into the loop: entry too
+```
+
 ```go
 func detectCycle(head *ListNode) *ListNode {
 	slow, fast := head, head
@@ -294,6 +321,21 @@ Neither structure alone works:
 | Hash map | O(1) | can't: no order |
 | Doubly linked list in recency order | O(n) | O(1): move to front, drop from back |
 | **Both: map from key → list node** | **O(1)** | **O(1)** |
+
+```
+index: a hash map, key → its node
+      k3              k2              k1
+       │               │               │
+       ▼               ▼               ▼
+  ┌────────┐      ┌────────┐      ┌────────┐
+  │ k3, v3 │ ◄──► │ k2, v2 │ ◄──► │ k1, v1 │   order: a doubly linked list
+  └────────┘      └────────┘      └────────┘
+    front                            back
+most recently used              used longest ago:
+                                evicted when over capacity
+
+Get(k1): the map hands over k1's node in O(1), and moving it to the front is O(1)
+```
 
 The map gives you the node; holding the node is exactly the precondition for O(1) linked-list
 surgery (§4.1). Go's standard library has a doubly linked list in `container/list`, which makes

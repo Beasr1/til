@@ -50,10 +50,12 @@ sequenceDiagram
     T->>C: Success: relayed address 203.0.113.50:49152
     C->>T: CreatePermission for the peer's IP
     Note over C,P: Client tells the peer its relayed address over signalling
+    rect rgba(149, 213, 178, 0.18)
     P->>T: UDP datagram to 203.0.113.50:49152
     T->>C: Data indication / ChannelData
     C->>T: Send indication / ChannelData for the peer
     T->>P: UDP datagram from 203.0.113.50:49152
+    end
 ```
 
 The parts that shape how it's used:
@@ -152,6 +154,28 @@ connection exists from the first packet and later gains direct paths alongside
 | End-to-end encryption comes from | The application (DTLS/SRTP in WebRTC) | WireGuard | QUIC's TLS 1.3 |
 | Server sees | Peer IPs, timing, volume; payload if the app didn't encrypt | Which keys talk, when, how much | Which keys talk, when, how much (iroh's security docs) |
 
+The "used when" row, drawn as an order of events:
+
+```mermaid
+flowchart LR
+    subgraph TG["TURN under ICE: the relay is the last resort"]
+        direction TB
+        T1["gather candidates,<br/>a relayed one among them"] --> T2["exchange them over<br/>separate signalling"]
+        T2 --> T3["try everything"]
+        T3 -->|"a direct pair works"| T4["direct"]
+        T3 -->|"nothing direct works"| T5["<b>relayed via TURN</b><br/><i>type preference 0</i>"]
+    end
+    subgraph DG["DERP and iroh: the relay is the starting point"]
+        direction TB
+        D1["<b>the connection starts on the relay</b><br/>every peer is already connected<br/>to its home relay"] --> D2["candidates exchanged and<br/>punches coordinated<br/>through the same relay"]
+        D2 -->|"a better path is found"| D3["upgrade to a direct path"]
+        D2 -->|"NAT traversal fails"| D4["stay on the relay"]
+    end
+
+    style T5 fill:#264653,stroke:#8ecae6,color:#fff
+    style D1 fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 ## 4.6 What "the relay can't read it" does and doesn't mean
 
 All three can be deployed so the relay sees only ciphertext. iroh's security page
@@ -172,6 +196,20 @@ how long a conversation lasted overall.
 > That's the whole subject of [file 05](05-identity-and-discovery.md). DERP and
 > iroh's relay address packets *by* the key, which makes the check unavoidable;
 > TURN leaves it to whatever runs on top.
+
+```mermaid
+flowchart TD
+    R["a relay forwarding<br/>end-to-end encrypted traffic"]
+    R --> ALW["<b>whatever the protocol</b>, it can still<br/>see the metadata: who talks to whom, when, how much<br/>drop or delay anything it likes"]
+    R --> Q{"does each peer check, inside the handshake,<br/>that the far end holds the specific key it expected,<br/>learned from somewhere the relay doesn't control?"}
+    Q -->|yes| OK["<b>can't read it</b>"]
+    Q -->|no| MID["<b>can sit in the middle of the key exchange</b><br/>encryption to a key the relay chose<br/>is worthless"]
+    OK -.-> BYKEY["DERP and iroh's relay address packets<br/>by the key: the check is unavoidable.<br/>TURN leaves it to whatever runs on top"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style MID fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ALW fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## 4.7 The costs of relaying
 

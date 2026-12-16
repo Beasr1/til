@@ -212,6 +212,30 @@ one (by conversation id, since the dominant query is "messages in this conversat
 first"), a store built for high write volume, and probably tiered storage, since old
 messages are rarely read. [File 10 §10.3](10-worked-designs.md#103-chat-and-messaging).
 
+The same method, run twice, lands in two different worlds:
+
+```mermaid
+flowchart LR
+    subgraph URL["URL shortener — §2.4"]
+        direction TB
+        U1["~40 writes/s"] --> UL["one Postgres leader<br/>handles it"]
+        U2["~12,000 reads/s at peak"] --> UC["mostly answered<br/>from cache"]
+        U3["6 TB over 10 years"] --> UDB["fits one well-provisioned<br/>database"]
+        UL --> UR["<b>a small stateless service,<br/>a cache, one replicated database</b><br/><i>no Kafka, no exotic store</i>"]
+        UC --> UR
+        UDB --> UR
+    end
+    subgraph CHAT["chat message storage — §2.5"]
+        direction TB
+        C1["~70,000 writes/s at peak"] --> CL{"won't fit<br/>one leader"}
+        C2["~146 TB a year<br/>before replication"] --> CL
+        CL --> CR["<b>sharding from day one</b><br/>by conversation id,<br/>a store built for high write volume,<br/>probably tiered storage"]
+    end
+
+    style UR fill:#264653,stroke:#8ecae6,color:#fff
+    style CR fill:#4a2545,stroke:#e0aaff,color:#fff
+```
+
 > ⚠️ **Precision theatre.** "We need 37.4 servers" is worse than "a few dozen", because it
 > claims an accuracy the inputs don't have. Round aggressively, keep one significant figure,
 > and spend the saved minutes on what the number implies.

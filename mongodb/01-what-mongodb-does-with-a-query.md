@@ -115,6 +115,16 @@ document, including ones without the field. The manual
 indexes contain all documents in a collection, storing null values for those documents that
 do not contain the indexed field." Missing and `null` become the same key.
 
+```mermaid
+flowchart LR
+    D1["<b>{ f: 'x' }</b><br/><i>present with a value</i>"] --> K1["key 'x'"]
+    D2["<b>{ f: null }</b><br/><i>present, null</i>"] --> K2["<b>key null</b>"]
+    D3["<b>{ }</b><br/><i>missing</i>"] --> K2
+    K2 -.-> NOTE["two states, one key:<br/>the index can't tell them apart<br/><i>chapter 2 hangs on this</i>"]
+
+    style K2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 Two consequences you'll meet repeatedly:
 
 - **Every index is written on every insert**, and on every update that touches an indexed
@@ -123,6 +133,19 @@ Two consequences you'll meet repeatedly:
   `{ tenant, createdAt }` finds "this tenant, newest first" by walking one contiguous run of
   keys. It can't help a query on `createdAt` alone, because those keys are scattered across
   every tenant's run.
+
+```
+  compound index { tenant: 1, createdAt: -1 }: every key, in sorted order
+
+  │ tenant A                 │ tenant B                 │ tenant C                 │
+  │ newest  ·  ·  ·  oldest  │ newest  ·  ·  ·  oldest  │ newest  ·  ·  ·  oldest  │
+                             └──────────────────────────┘
+                               tenant B, newest first:
+                               one contiguous run — walk it
+
+                ▲                          ▲                          ▲
+  a query on createdAt alone: its keys are scattered across every tenant's run
+```
 
 ## Writes are atomic per document
 
@@ -183,6 +206,19 @@ find({tenant:"t7", status:"open"}).sort({createdAt:-1}).limit(10)
 The healthy shape is keys ≈ docs ≈ returned. Docs examined far above returned means the
 index isn't selective for this query. A `SORT` stage means the index order didn't match the
 requested order and the server sorted in memory.
+
+```mermaid
+flowchart LR
+    EX["explain(#quot;executionStats#quot;)"]
+    EX -->|"COLLSCAN"| CS["collection scan:<br/>every document read"]
+    EX -->|"keys ≈ docs ≈ returned"| OK["<b>the healthy shape</b>"]
+    EX -->|"docs far above returned"| NS["<b>the index isn't selective</b><br/>for this query"]
+    EX -->|"a SORT stage"| SO["index order didn't match the<br/>requested order: <b>sorted in memory</b>"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style NS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SO fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ## Replica sets, briefly
 

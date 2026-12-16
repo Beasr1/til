@@ -95,6 +95,16 @@ doing its job.
 > programmer clipped to the board. Ask which kind you have *before* you write anything. It
 > changes what a failure costs by several orders of magnitude.
 
+```mermaid
+flowchart TD
+    F["an update fails"] --> Q{"is there still something running<br/>that can accept a new image?"}
+    Q -->|"yes: a separate,<br/>unwritable bootloader"| OK["<b>never bricked by a bad<br/>application image</b><br/>you can always try again"]
+    Q -->|"no: the update path is part<br/>of the code being replaced"| DEAD["<b>can genuinely die</b><br/>recovery needs physical access:<br/>a jumper, a boot pin,<br/>a programmer clipped to the board"]
+
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DEAD fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## The last-resort property
 
 Follow that aside into the standard and you find it written down. In the DFU 1.1 state
@@ -118,6 +128,17 @@ stack pointer?" will happily jump into a half-written image. Whether a particula
 bootloader really comes back on its own is something to **test on a device you are willing
 to lose**, not something to infer from the fact that the specification describes the
 behaviour.
+
+```mermaid
+flowchart TD
+    R["USB reset or power-on reset"] --> Q{"is the firmware valid?<br/><i>how the device decides<br/>is vendor-specific</i>"}
+    Q -->|valid| APP["re-enumerate, revert to the<br/>application firmware → <b>appIDLE</b>"]
+    Q -->|corrupt| ERR["re-enumerate, <b>remain in DFU mode</b><br/>awaiting recovery → <b>dfuERROR</b>"]
+    Q -.-> TRAP["a check that only asks 'is the first<br/>word a plausible stack pointer?'<br/>happily jumps into a half-written image"]
+
+    style ERR fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TRAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Why bother at all
 

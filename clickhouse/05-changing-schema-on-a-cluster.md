@@ -46,6 +46,20 @@ Keeper, with or without `ON CLUSTER`. `CREATE`, `DROP` and `RENAME` never travel
 And `ON CLUSTER` is how a statement reaches *other shards*, because replication stops at the
 shard boundary.
 
+```mermaid
+flowchart TD
+    S["a statement run on replica 1 only"] --> E{"table engine?"}
+    E -->|"plain MergeTree"| NONE["<b>nothing travels</b><br/>data included"]
+    E -->|"Replicated…"| K{"which statement?"}
+    K -->|"INSERT, ALTER"| TRAV["<b>travels through Keeper</b><br/>to the other replicas of the shard,<br/>with or without ON CLUSTER"]
+    K -->|"CREATE, DROP, RENAME"| STAY["<b>stays on this server</b><br/>needs ON CLUSTER,<br/>or a run on every server"]
+    TRAV -.-> SH["stops at the shard boundary:<br/>other shards need ON CLUSTER"]
+
+    style TRAV fill:#1b4332,stroke:#95d5b2,color:#fff
+    style STAY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style SH fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > ⚠️ A migration that renames a replicated table without `ON CLUSTER` succeeds, and leaves
 > the servers disagreeing about the table's name. The next migration that refers to the new
 > name fails on half the cluster.
@@ -77,6 +91,21 @@ the same cluster collide:
 Replica /clickhouse/tables/01/t/replicas/r1 already exists. (REPLICA_ALREADY_EXISTS)
 ```
 
+```mermaid
+flowchart TD
+    C["CREATE TABLE …<br/>ENGINE = ReplicatedMergeTree"] --> P{"Keeper path?"}
+    P -->|"the default:<br/>/clickhouse/tables/{uuid}/{shard}"| OC{"ON CLUSTER?"}
+    OC -->|yes| SAME["<b>the same UUID on every server</b><br/>replicas: a row inserted on replica 1<br/>was on replica 2 two seconds later"]
+    OC -->|no| UERR["error: Macro 'uuid' … is only supported<br/>… within an ON CLUSTER query …"]
+    P -->|"explicit, the same<br/>string on every server"| DB{"database in the path?"}
+    DB -->|yes| SAME2["replicas,<br/>without ON CLUSTER"]
+    DB -->|no| COLL["<b>two databases collide</b><br/>REPLICA_ALREADY_EXISTS"]
+
+    style SAME fill:#1b4332,stroke:#95d5b2,color:#fff
+    style UERR fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style COLL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## Converting a table to a replicated engine
 
 Engines can't be altered in place. There are two documented conversions, a flag file
@@ -95,6 +124,20 @@ The habit has three problems the documented paths avoid:
   sessions may get `Table ... does not exist ...` error." Splitting the two renames into two
   migrations widens that window from milliseconds to however long the runner takes between
   files.
+
+```mermaid
+sequenceDiagram
+    participant W as writers
+    participant OLD as old table
+    participant TW as replicated twin
+    OLD->>TW: INSERT INTO twin SELECT * FROM old<br/>this server's rows only
+    W->>OLD: rows inserted after the SELECT started
+    Note over W,OLD: not in the twin
+    rect rgba(255, 143, 163, 0.18)
+    Note over OLD,TW: RENAME both: not atomic, other sessions<br/>may get Table … does not exist
+    Note over W,TW: the twin now has the table's name: the late rows are hidden
+    end
+```
 
 For an atomic swap of one pair, the documentation points to `EXCHANGE TABLES`, which is
 atomic for a single pair on `Atomic` databases. But: "When exchanging multiple table pairs,

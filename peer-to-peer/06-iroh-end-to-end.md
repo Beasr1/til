@@ -109,7 +109,7 @@ sequenceDiagram
     C->>R: QUIC Initial, addressed to the acceptor's EndpointId
     R->>S: forwarded
     S-->>R: handshake reply
-    R-->>C: forwarded. Connection up; NAT traversal extension negotiated
+    R-->>C: forwarded. Connection up#59; NAT traversal extension negotiated
     Note over C,S: Each side already knows its reflexive<br/>addresses from QUIC Address Discovery
     S->>C: ADD_ADDRESS frames: my candidate addresses (via relay, encrypted)
     C->>S: REACH_OUT frames: my candidates, round n (via relay)
@@ -166,6 +166,22 @@ The default selector is `BiasedRttPathSelector`
 The chosen path is marked `Available` and the others `Backup`; spare IP paths are
 closed, but one is kept open (`remote_state.rs:678-685`). So when the direct path
 dies, the relay path is already there, which is what makes the fallback seamless.
+
+```mermaid
+flowchart TD
+    Q1{"does any <b>primary</b> path work?<br/>IPv4, IPv6, custom transports"}
+    Q1 -->|no| RL["<b>relay</b><br/>the backup tier"]
+    Q1 -->|yes| BR["best primary candidate:<br/>lowest biased RTT<br/><i>IPv6 gets a 3 ms advantage</i>"]
+    BR --> Q3{"is the current path<br/>the relay?"}
+    Q3 -->|"yes: across tiers"| SW["switch: the chosen path is<br/>marked Available, the others Backup"]
+    Q3 -->|"no: same tier"| Q2{"is the candidate at least 5 ms<br/>better than the current path?"}
+    Q2 -->|yes| SW
+    Q2 -->|no| ST["stay<br/><i>avoids flapping under jitter</i>"]
+    RL -.-> KP["the relay path is already there<br/>when the direct path dies:<br/>the fallback is seamless"]
+
+    style Q2 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style KP fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Keeping it all alive:
 

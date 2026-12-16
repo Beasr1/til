@@ -117,6 +117,24 @@ resolves suspiciously easily, check the result.
 5. Force-pushed over someone? → *their* reflog, or the server's (GitLab/GitHub keep
    unreachable objects for a while; ask an admin before you assume it is gone)
 
+```mermaid
+flowchart TD
+    Q1{"still mid-rebase?"}
+    Q1 -->|yes| AB["<b>git rebase --abort</b><br/>total: nothing to clean up"]
+    Q1 -->|no| Q2{"just did the wrong thing?<br/><i>a rebase, merge, reset or pull</i>"}
+    Q2 -->|yes| UNDO["git reset --hard ORIG_HEAD"]
+    Q2 -->|no| Q3{"several steps back?"}
+    Q3 -->|yes| RL["git reflog → find it →<br/>git reset --hard HEAD@{n}"]
+    Q3 -->|no| Q4{"lost a commit entirely?"}
+    Q4 -->|yes| FS["git fsck --lost-found,<br/>or the backup branch you made"]
+    Q4 -->|no| Q5{"force-pushed over someone?"}
+    Q5 -->|yes| TH["<b>their</b> reflog, or the server's —<br/>ask an admin before you<br/>assume it is gone"]
+    RL -.-> LIM["your reflog is local and per-clone,<br/>and expires: 90 days reachable,<br/>30 days unreachable"]
+
+    style AB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LIM fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 6.8 The reverse problem: a secret you committed
 
 Everything above works because git keeps things. That same property is the problem when what
@@ -173,6 +191,23 @@ Know the bill before you start. From the same GitHub guide:
 
 It's the same bill as rewriting an email address ([file 8](08-commit-identity.md) §8.6), for
 the same reason.
+
+```mermaid
+flowchart TD
+    L["a secret was committed"]
+    L -->|"the instinct"| DEL["delete it in a later commit,<br/>git rm --cached, .gitignore"]
+    DEL -.-> PAST["<b>fixes the future only</b><br/>every earlier commit, clone<br/>and fork still holds it"]
+    L -->|"first"| ROT["<b>rotate it</b><br/>revoke and/or rotate the credential"]
+    ROT --> DEAD["the copy in history<br/>is now a dead string"]
+    DEAD --> Q{"must the repository itself be scrubbed?<br/><i>personal data, or a private repo<br/>about to be made public</i>"}
+    Q -->|no| STOP["rewriting history<br/>may not be warranted"]
+    Q -->|yes| FR["git filter-repo<br/>--sensitive-data-removal"]
+    FR -.-> BILL["the bill: every SHA from the first affected<br/>commit on changes, force-push every branch<br/>and tag, clones and forks keep the old commits,<br/>signatures stop verifying, one push from<br/>an old clone brings it all back"]
+
+    style ROT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PAST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style BILL fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 **Prevention is cheaper than either.**
 

@@ -57,6 +57,24 @@ Handle zero rows explicitly. In Go with pgx that means checking for `pgx.ErrNoRo
 and treating it as "already recorded". If you need the existing row's id too, either
 select it in a second statement or use the `DO UPDATE` trick below.
 
+```mermaid
+sequenceDiagram
+    participant S as sender
+    participant H as handler
+    participant DB as PostgreSQL
+    S->>H: event
+    H->>DB: INSERT … ON CONFLICT DO NOTHING RETURNING id
+    DB-->>H: INSERT 0 1, id = 1
+    S->>H: the same event again (a retry or redelivery)
+    H->>DB: the same INSERT
+    rect rgba(255, 143, 163, 0.18)
+    DB-->>H: INSERT 0 0, zero rows
+    Note over H: QueryRow(...).Scan(...) returns a 'no rows' error
+    Note over H: the caller logs an error, retries,<br/>or sends it to a dead-letter queue
+    end
+    Note over H,DB: fix: treat pgx.ErrNoRows as 'already recorded'
+```
+
 > **Teacher's aside.** A related habit, `DO UPDATE SET col = EXCLUDED.col` "so
 > RETURNING always gives a row", is not free. It turns a no-op into a write: a new row
 > version, index updates, a trigger firing, and an `updated_at` bump that makes the row
@@ -139,6 +157,19 @@ Two limits worth knowing:
      SET payload = EXCLUDED.payload, version = EXCLUDED.version
    WHERE entities.version < EXCLUDED.version;
   ```
+
+```mermaid
+flowchart TD
+    Q{"a second arrival with the same key:<br/>what does it carry?"}
+    Q -->|"the same event again"| DN["<b>DO NOTHING</b><br/>and handle zero rows<br/>from RETURNING"]
+    Q -->|"newer information"| DU["<b>DO UPDATE … WHERE</b><br/>entities.version &lt; EXCLUDED.version"]
+    Q -.->|"DO UPDATE 'so RETURNING<br/>always gives a row'"| COST["a no-op becomes a write:<br/>new row version, index updates,<br/>a trigger, an updated_at bump"]
+    DU -.->|"without the WHERE guard"| LAST["<b>keeps whichever arrived last</b>,<br/>not whichever is newest"]
+
+    style DN fill:#1b4332,stroke:#95d5b2,color:#fff
+    style DU fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LAST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## Projection tables kept by triggers
 

@@ -161,6 +161,17 @@ decide on purpose rather than discover.
 > function — a redirect rule written as code, a contact form — moves those requests into
 > the metered category.
 
+```mermaid
+flowchart TD
+    R["a request to your site<br/>on Workers"] --> Q{"what does it hit?"}
+    Q -->|"a static asset"| FREE["<b>free and unlimited</b>"]
+    Q -->|"Worker code"| MET["<b>limited</b><br/>100,000 a day on Free"]
+    ADD["add one function —<br/>a redirect rule written as code,<br/>a contact form"] -.->|"moves those requests"| MET
+
+    style FREE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style MET fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 3.6 Your own server
 
 The far end of the spectrum: rent a small virtual server and run a web server on it. You
@@ -198,6 +209,17 @@ task:
 The last row is the expensive one, and the only one you can't fix later. Everything else
 can be redone at a new host in an afternoon. Links on other people's websites can't be
 edited.
+
+```mermaid
+flowchart TD
+    MOVE["moving to a new host"] --> REDO["redirect files, functions, the build,<br/>DNS, analytics"]
+    REDO --> AFT["<b>redone in an afternoon</b>"]
+    MOVE --> SUB["inbound links to a platform<br/>subdomain you don't own"]
+    SUB --> GONE["<b>can't be fixed later</b><br/>links on other people's<br/>websites can't be edited"]
+
+    style AFT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style GONE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ---
 

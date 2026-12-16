@@ -86,6 +86,35 @@ and network and you must measure them.
 | Playback buffer | 1 × buffer period plus ring-buffer slack | Set by you | File 02 |
 | Playback device + driver | A few ms to tens of ms | Measured | As for capture |
 
+The same stages in the order a syllable meets them:
+
+```mermaid
+flowchart LR
+    subgraph SND["sender"]
+        direction TB
+        S1["capture device + driver<br/><i>measured</i>"]
+        S2["capture callback buffer<br/>1 buffer period, e.g. 10 ms<br/><i>set by you</i>"]
+        S3["sender scheduling, polling<br/>0 to 1 polling interval<br/><i>set by you</i>"]
+        S4["waiting to fill a codec frame<br/>up to 1 frame, e.g. 20 ms<br/><i>set by you</i>"]
+        S5["codec look-ahead<br/>6.5 ms, or 2.5 ms restricted low-delay<br/><i>set by you</i>"]
+        S6["encode compute<br/><i>measured</i>"]
+        S1 --> S2 --> S3 --> S4 --> S5 --> S6
+    end
+    NET["<b>network one-way</b><br/>~1 ms LAN to 100+ ms intercontinental<br/><i>measured, not yours</i>"]
+    subgraph RCV["receiver"]
+        direction TB
+        R1["<b>jitter buffer</b><br/>tens of ms, adaptive<br/><i>set by you, driven by network</i>"]
+        R2["decode compute<br/><i>measured</i>"]
+        R3["playback buffer<br/>1 buffer period + ring-buffer slack<br/><i>set by you</i>"]
+        R4["playback device + driver<br/><i>measured</i>"]
+        R1 --> R2 --> R3 --> R4
+    end
+    S6 --> NET --> R1
+
+    style NET fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style R1 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 G.114 Annex A.2 gives the conventional planning formula for codec delay as **2 × frame
 size + look-ahead**: one frame to collect, one frame assumed for processing. For Opus at
 20 ms that's 46.5 ms. Treat that as a planning upper bound. The processing frame is an
@@ -178,6 +207,25 @@ to the speaker, so in principle this is easy. In practice:
 | Clock drift between output and input devices | The canceller assumes the two streams share a timeline. Different clocks (file 02 §2.7) make the echo appear to slide. Recent research still treats compensating sample-rate offset in AEC as an open problem worth papers ([Sample Rate Offset Compensated AEC, 2025](https://arxiv.org/abs/2507.05399)) |
 | Non-linearity | Cheap speakers driven loud distort; a linear filter can't model the distortion, so residual echo leaks through |
 | Double-talk | When both people speak at once, the filter must not adapt to the near-end voice, or it "cancels" the person who's actually talking |
+
+Where each difficulty bites, on the device whose speaker leaks:
+
+```mermaid
+flowchart LR
+    FAR["far-end voice"] --> SPK["speaker"]
+    SPK -->|"echo path: room, speaker, mic,<br/>head position, all unknown"| MIC["microphone"]
+    NEAR["near-end talker"] --> MIC
+    FAR -->|"reference: exactly what<br/>you sent to the speaker"| AF["<b>adaptive filter</b><br/>learns the echo path,<br/>predicts the echo"]
+    MIC --> SUB["subtract the prediction"]
+    AF --> SUB
+    SUB --> OUT["sent to the far end"]
+    AF -.-> D1["reference-to-echo delay unknown<br/>and variable. Clock drift makes<br/>the echo appear to slide"]
+    SPK -.-> D2["cheap speakers driven loud distort:<br/>a linear filter can't model it"]
+    NEAR -.-> D3["<b>double-talk</b>: adapt to the near-end<br/>voice and it cancels the person<br/>who's actually talking"]
+
+    style AF fill:#1b4332,stroke:#95d5b2,color:#fff
+    style D3 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 For reference, WebRTC ships a production canceller (AEC3) in
 [`modules/audio_processing/aec3`](https://webrtc.googlesource.com/src/+/refs/heads/main/modules/audio_processing/aec3/),

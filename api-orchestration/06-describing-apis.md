@@ -593,6 +593,18 @@ a case-insensitive match" and ignoring "object keys which don't have a correspon
 field", left `Path` as `""`. In JSON Patch the empty pointer is the whole document, so the
 operation replaced the entire workflow, and the server answered `200`.
 
+```mermaid
+flowchart TD
+    REQ["an add operation with no path<br/><i>the description says path is required</i>"]
+    REQ -->|"generated server only"| DEC["Go's decoder finds no path key<br/>and leaves Path as the empty string"]
+    DEC --> PTR["in JSON Patch the empty pointer<br/>is <b>the whole document</b>"]
+    PTR --> WIPE["<b>200</b><br/>the workflow is now {#quot;steps#quot;:[]}"]
+    REQ -->|"with the validating middleware"| MW["<b>400</b><br/>property #quot;path#quot; is missing"]
+
+    style WIPE fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style MW fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 The last row is wrong in both columns. JSON Patch allows any JSON value as `value`, including
 `null`, and the description says so with the empty schema `{}`. JSON Schema 2020-12 treats that
 as equivalent to the schema `true`, which "Always passes validation, as if the empty schema {}"
@@ -711,6 +723,25 @@ oapi-codegen's own dependencies (`go-openapi/jsonpointer` v0.23.1 to v1.0.0). Th
 code came out identical, which I checked, but a dependency bump can now change generated output,
 and the drift check is how you'd find out.
 
+Everything this section built, from the one file:
+
+```mermaid
+flowchart LR
+    SPEC[("<b>the OpenAPI description</b><br/>one file, in the repository")]
+    SPEC -->|"oapi-codegen"| GO["<b>Go</b>: models, routing,<br/>StrictServerInterface"]
+    GO --> HAND["your handler<br/><i>implements the interface</i>"]
+    SPEC -->|"openapi-typescript"| TS["<b>TypeScript</b>: api.d.ts<br/><i>types only</i>"]
+    TS --> FETCH["openapi-fetch<br/><i>the editor's typed calls</i>"]
+    SPEC -->|"nethttp-middleware,<br/>with kin-openapi"| MW["<b>validates each request<br/>at run time</b>"]
+    SPEC -.-> CI["CI: regenerate both sides and fail<br/>on any diff, or any untracked file"]
+    HAND -.-> P1["compile time: it can return<br/>only the declared responses"]
+    FETCH -.-> P2["compile time: it can build<br/>only requests that type-check"]
+    MW -.-> P3["where the description is enforced<br/>on the bytes that arrive"]
+
+    style MW fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P3 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 ## 6.5 Errors as problem details (RFC 9457)
 
 An error response has two audiences. Generic HTTP software (clients, caches, proxies) reads the
@@ -771,6 +802,12 @@ server for body errors, and `Options.ErrorHandler` in the middleware. Set all th
 `application/problem+json`, or the editor gets problem details from your handlers and plain text
 from everything in front of them.
 
+| Layer | The errors it answers | Set this to write `application/problem+json` |
+|---|---|---|
+| The generated routing | Parameter errors | `StdHTTPServerOptions.ErrorHandlerFunc` |
+| The strict server | Body errors | `StrictHTTPServerOptions.RequestErrorHandlerFunc` |
+| The validating middleware | Its own validation errors | `Options.ErrorHandler` |
+
 Conventions differ here, and neither is standard. Huma's default error detail uses a `location`
 field instead of `pointer`, documented in its `error.go` as "a path-like string indicating where
 the error occurred. It typically begins with `path`, `query`, `header`, or `body`. Example:
@@ -795,6 +832,19 @@ the third element of that array. **JSON Pointer**
 that down. A pointer is a string of zero or more reference tokens, each starting with `/`. The
 empty string means the whole document. Each token selects a member of an object by name, or an
 element of an array by index.
+
+```
+"/steps/3/request/url"  →  tokens: steps, 3, request, url
+
+{ … }                             ""        the whole document
+└─ "steps": [ … ]                 steps     a member, by name
+   ├─ 0  { "id": "user", … }
+   ├─ 1  { "id": "orders", … }
+   ├─ 2  { "id": "prefs", … }
+   └─ 3  { "id": "crm", … }       3         an element, by index
+      └─ "request": { … }         request   a member, by name
+         └─ "url": …              url       the value the pointer names
+```
 
 Two characters need escaping inside a token, because they mean something: `~` is written `~0`,
 and `/` is written `~1`. Decoding has an order, and the RFC spells out why: "first transforming
@@ -1249,6 +1299,16 @@ exactly that array.
 > all changed, and a `test` on the identity of the element you mean (`{"op": "test", "path":
 > "/steps/2/id", "value": "prefs"}`), which refuses it only if *that* element moved.
 
+```
+what the editor loaded            after a colleague inserts a step at index 0
+
+/steps/0   user                   /steps/0   the new step
+/steps/1   orders                 /steps/1   user
+/steps/2   prefs   ← to delete    /steps/2   orders   ← remove /steps/2 now deletes this
+/steps/3   crm                    /steps/3   prefs
+                                  /steps/4   crm
+```
+
 RFC 5789 §2.2 suggests the status codes: `400` for a malformed patch, `415` for an unsupported
 patch format (with an `Accept-Patch` header listing the supported ones), `422` when the patch is
 valid but would leave the resource invalid, `409` for a conflict with the resource's state, and
@@ -1392,6 +1452,18 @@ could press it again and again. A script, or an agent ([file 07](07-agents-that-
 calling the API can do the same. The button now waits for a change too, but that's a courtesy. The
 store's comparison is what makes the history honest.
 
+```mermaid
+flowchart TD
+    SAVE["a save, with If-Match naming its base"] --> BASE{"is the base<br/>still the latest?"}
+    BASE -->|no| R412["<b>412</b><br/><i>even if it equals its base:<br/>writing it back would undo<br/>someone else's change</i>"]
+    BASE -->|yes| SAME{"equal to the base,<br/>compared as values, not bytes?"}
+    SAME -->|yes| NOOP["<b>no new version</b><br/>answer the base as it was"]
+    SAME -->|no| NEXT["write the next version"]
+
+    style NOOP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style R412 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## 6.9 One call, shared: versions that never change, pinned
 
 Two workflows call the same users API. In each, a step holds the whole call: the method and URL,
@@ -1438,6 +1510,28 @@ fix to the shared call reaches no served workflow until each one takes it and is
 again. Zapier's answer is a migration that moves the users of one version to another. An engine
 with a Publish step then has to decide whether such a migration publishes what it changes, or
 leaves a draft for each owner to check. That's open.
+
+```mermaid
+flowchart LR
+    EDIT["someone saves an edit<br/>to the shared call"]
+    subgraph LATEST["steps point at the call as it is now"]
+        direction TB
+        L1["every workflow that points at it,<br/>served ones included, changes<br/>the moment it's saved"]
+        L1 -.-> L2["no review, no Publish:<br/>a workflow changes because<br/>someone fixed a different one"]
+    end
+    subgraph PINNED["steps pin a version"]
+        direction TB
+        P1["a new numbered version,<br/>never edited"] --> P2["the editor offers it"]
+        P2 --> P3["<b>taking it is an ordinary edit</b><br/>a new revision, checked,<br/>served only once published"]
+        P3 -.-> P4["the cost: a fix reaches no served<br/>workflow until each one takes it<br/>and is published again"]
+    end
+    EDIT --> L1
+    EDIT --> P1
+
+    style L2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style P3 fill:#1b4332,stroke:#95d5b2,color:#fff
+    style P4 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ### What the call owns, what the step owns
 
@@ -1843,6 +1937,20 @@ version as the page opens: the same fill, on the client. What it sends, to save,
 preview, it strips back to `uses` and `with`. If the filled copy were saved, the step would carry
 its own copy of the call again, and the next version of the call would never reach it: the drift
 this section began with, back through the side door.
+
+```mermaid
+flowchart LR
+    SAVED[("the saved definition<br/><i>a step that uses a call holds<br/>only uses and with</i>")]
+    SAVED --> FILL["<b>fill a copy</b><br/>each step that uses a call<br/>gets its version's request"]
+    FILL --> LOOK["the checks on saving and publishing,<br/>the preview, the run<br/><i>all unchanged</i>"]
+    FILL -.-> PROB["what can go wrong is said of the step:<br/>no such version, a parameter with no value,<br/>a value for a parameter the call doesn't have,<br/>a request of its own as well"]
+    SAVED --> LOAD["the editor fills on load"]
+    LOAD -->|"strip back to uses and with"| SEND["what it sends,<br/>to save, check or preview"]
+    LOAD -.->|"save the filled copy instead"| TRAP["the step holds its own copy again:<br/>the next version never reaches it"]
+
+    style FILL fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TRAP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 Editing the call in place, from a step, has two traps. (Conduit later stopped editing a call from
 a step, for the reasons in [Where the shared call is changed](#where-the-shared-call-is-changed),

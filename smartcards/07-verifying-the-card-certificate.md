@@ -141,6 +141,25 @@ the wrong scheme. Nothing in the error separates "foreign card" from "our card, 
 The only defence is knowing every CA the issuer has live, and keeping each one listed until
 the last certificate under it has expired.
 
+```mermaid
+flowchart TD
+    LEAF["card certificate<br/><i>read from the card</i>"] --> CAND{"any anchors whose <b>subject</b><br/>equals the leaf's <b>issuer</b>?"}
+    CAND -->|none| UNK["<b>unknown authority</b><br/>foreign card, or our card with an older key?<br/><i>nothing in the error separates them</i>"]
+    CAND -->|"yes — the one whose SKI<br/>matches the AKI tried first"| SIG{"signature verifies<br/>under this anchor's key?"}
+    SIG -->|no| MORE{"another<br/>candidate?"}
+    MORE -->|yes| SIG
+    MORE -->|no| REJ["<b>reject</b>"]
+    SIG -->|yes| REST{"validity period,<br/>CA permissions, constraints"}
+    REST -->|"any fails"| REJ
+    REST -->|pass| OK["<b>chains to a pinned anchor</b><br/><i>says nothing yet about revocation,<br/>or that the card is genuine</i>"]
+    CAND -.-> BYTES["names compared as <b>raw bytes</b>:<br/>PrintableString and UTF8String<br/>are different names"]
+    SIG -.-> HINT["a forger can copy the issuer and the AKI,<br/>not a signature that verifies"]
+
+    style UNK fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style OK fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BYTES fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 ## Why one library refuses what another accepts
 
 Certificates are ASN.1, and ASN.1 has more than one set of encoding rules.
@@ -291,6 +310,23 @@ certificate's issuer. Who checks a "parent" depends on which parent:
 | an **intermediate CA** | you, as part of path validation | its own status request — to the root's responder, or the root's CRL |
 | the **trust anchor** | nobody, at run time | it isn't in the path (§6.1.1(d)): it's trusted because you configured it. Retiring it is removing it from your configuration |
 | a **designated responder's** certificate | as its issuing CA directs (§4.2.2.2.1) | not at all, if the CA marked it `id-pkix-ocsp-nocheck`; otherwise by CRL or AIA, or by local policy |
+
+For a card certificate under one intermediate, that is two questions to two places, and none
+about the anchor:
+
+```mermaid
+sequenceDiagram
+    participant V as verifier
+    participant RI as responder for the card's issuer (the intermediate)
+    participant RR as the root's responder
+    V->>RI: status request — CertID of the card's certificate
+    RI-->>V: good — about that one certificate only
+    rect rgba(149, 213, 178, 0.18)
+    V->>RR: status request — CertID of the intermediate's certificate
+    RR-->>V: its own answer — a revoked intermediate fails path validation
+    end
+    Note over V: the trust anchor — nobody asks at run time. Retiring it is removing it from configuration
+```
 
 A card certificate signed directly by your anchor is a path of one, so one status question
 really is the whole revocation check — but only because the one "parent" is the anchor,

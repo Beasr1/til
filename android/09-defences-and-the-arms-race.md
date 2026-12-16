@@ -66,6 +66,19 @@ Why they still lose:
   if it didn't, they'd hook the API that returns the signature (e.g. the package-info call) to
   hand back the original (file 08).
 
+```mermaid
+flowchart TD
+    SC["<b>signature self-check / DEX checksum</b><br/>compare against a value<br/>baked into the code"]
+    SC --> ST{"which attacker?"}
+    ST -->|"static: repackaged, re-signed"| C1["certificate and bytes differ:<br/><b>caught</b>, until…"]
+    C1 --> C1B["…they edit the expected value too,<br/>or edit out the comparison<br/><i>it's just more smali</i>"]
+    ST -->|"dynamic: file unmodified"| C2["passes <b>honestly</b>"]
+    C2 -.-> C2B["and if it didn't: hook the API<br/>that returns the signature,<br/>hand back the original"]
+
+    style C1B fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style C2 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 > **Teacher's aside.** There's a subtle self-defeating property to shipping detection logic in
 > the client: **it tells the attacker exactly what you check.** Every signal you test is, to a
 > reverse engineer reading your DEX (file 07), a checklist of what to spoof. A client-side
@@ -115,6 +128,16 @@ the one person who *can* make their device look clean. So aggressive on-device d
 to tax exactly the wrong population. Budget the support cost and the churn, not just the
 "attacks blocked" number.
 
+```mermaid
+flowchart LR
+    T["tighten root and<br/>instrumentation detection"] --> REAL["catches more <b>real users</b>:<br/>custom ROMs, legitimately rooted<br/>phones, unusual-but-benign devices"]
+    REAL --> COST["support cost and churn:<br/>paying customers, not adversaries"]
+    T -.-> ATK["the attacker: the one person<br/>who <b>can</b> make their<br/>device look clean"]
+
+    style COST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ATK fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
+
 > ⚠️ Don't let a detection control *leak why it failed*. If the app shows "root detected" or
 > behaves differently per signal, you've handed the attacker a precise oracle to iterate
 > against (flip one thing, see if the message changes). Fail the same way for every cause,
@@ -133,6 +156,21 @@ The whole chapter reduces to one decision rule:
   rewrite**, verified by a **server they don't own**. That's file 10, and the reason it holds
   is precisely the reason nothing in this chapter does: it is not running inside the process
   the attacker controls.
+
+```
+  the device the attacker controls
+  ┌──────────────────────────────────────────┐
+  │ your app's process                       │  ← every defence in this chapter:
+  │ root check · Frida check · DEX checksum  │    runs here
+  ├──────────────────────────────────────────┤
+  │ the attacker: root, hooks                │  ← positioned BELOW your checks:
+  │                                          │    can edit their code, inputs, outputs
+  ├──────────────────────────────────────────┤
+  │ hardware the attacker can't rewrite      │  ← makes a statement ──┐
+  └──────────────────────────────────────────┘                        │
+                                                                      ▼
+                                              a server they don't own verifies it
+```
 
 ## Check yourself
 

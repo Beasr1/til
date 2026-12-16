@@ -74,6 +74,28 @@ Read the right-hand column of the last three rows again. `keyUsage`, `basicConst
 `subjectKeyIdentifier` are the fields that turn a certificate from a *statement about a key*
 into a *link in a chain*. Without them every certificate is a leaf.
 
+```
+  ┌───────────────────────────── one certificate ─────────────────────────────┐
+  │                                                                           │
+  │  A STATEMENT ABOUT A KEY                                                  │
+  │    subject, subjectAltName     whose key is this?                         │
+  │    subjectPublicKeyInfo        what is the key?                           │
+  │    issuer, AKI                 who says so — and which of their keys?     │
+  │    validity                    notBefore … notAfter                       │
+  │    serialNumber                which certificate? unique per issuer       │
+  │    extendedKeyUsage            what is the key allowed to do?             │
+  │                                                                           │
+  │  WHAT TURNS IT INTO A LINK IN A CHAIN                                     │
+  │    keyUsage                    what is the key allowed to do?             │
+  │    basicConstraints            may this key sign other certificates?      │
+  │    subjectKeyIdentifier        how will a child point back at me?         │
+  │                                                                           │
+  ├───────────────────────────────────────────────────────────────────────────┤
+  │  signatureValue                why should I believe any of it?            │
+  │                                over the DER of everything above           │
+  └───────────────────────────────────────────────────────────────────────────┘
+```
+
 ## 1.3 The issuer is a name. The CA is a key.
 
 This is the section that answers "what exactly is an issuer CA", and it is one idea.
@@ -159,6 +181,33 @@ This is not a theoretical nicety. [File 04](04-running-a-trust-store.md) §4.2 i
 national eID scheme whose CA set contains **two certificates with byte-identical subject DNs
 and different keys** — so name-based lookup there is a coin flip, and AKI → SKI matching is the
 only thing that resolves it.
+
+Two dotted hints and one proof are how a certificate points at the one above it:
+
+```mermaid
+flowchart LR
+    subgraph CA["the issuer's own certificate"]
+        direction TB
+        CS["subject<br/><i>a Distinguished Name</i>"]
+        CK["subjectKeyIdentifier"]
+        CP["subjectPublicKeyInfo"]
+        CB["basicConstraints cA TRUE<br/>keyUsage keyCertSign"]
+    end
+    subgraph LF["the certificate below it"]
+        direction TB
+        LI["issuer<br/><i>the same name</i>"]
+        LA["authorityKeyIdentifier"]
+        LS["signatureValue"]
+    end
+    LI -.->|"hint: which organisation"| CS
+    LA -.->|"hint: which of its keys"| CK
+    LS ==>|"<b>proof</b>: verifies under this key, or doesn't"| CP
+    CB -.-> PERM["the permission: this key<br/>may sign certificates"]
+
+    style LS fill:#1b4332,stroke:#95d5b2,color:#fff
+    style CP fill:#1b4332,stroke:#95d5b2,color:#fff
+    style PERM fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 The mechanics of matching a leaf's AKI against a CA's SKI, what happens when you're missing
 one of an issuer's CAs, and why two CA certificates that *print* identically can be different

@@ -52,6 +52,19 @@ It passes a level, and which levels arrive has changed:
 > handler written as `level >= TRIM_MEMORY_RUNNING_LOW` still fires on the UI-hidden and
 > background levels, which are the ones still delivered.
 
+```
+  TRIM_MEMORY_* levels on Android 14+       ● still delivered    ○ not delivered since API 34
+
+             5    10    15      20           40           60         80
+             ○─────○─────○───────●────────────●────────────○──────────○───►
+             RUNNING_*       UI_HIDDEN    BACKGROUND   MODERATE   COMPLETE
+             (5, 10, 15)
+
+  == RUNNING_LOW   ▲ 10 only: never sent, so the handler never runs
+  >= RUNNING_LOW   ├──────────────────────────────────────────────────────►
+                     still fires on UI_HIDDEN and BACKGROUND, which do arrive
+```
+
 On iOS the hook is the memory warning, `didReceiveMemoryWarningNotification`: "A notification
 that posts when the app receives a warning from the operating system about low memory
 availability"
@@ -65,6 +78,20 @@ explicit call and the automatic hooks:
 - It never waits. If work in progress still holds the resource, it answers "in use" and
   returns. These hooks often arrive on the main thread, and blocking there to free memory turns
   a memory problem into a hang ([chapter 7](07-the-main-thread.md)).
+
+```mermaid
+flowchart TD
+    H["the host calls releaseMemory()"] --> R
+    A["Android: onTrimMemory,<br/>compared with &gt;="] --> R
+    I["iOS: the memory warning"] --> R
+    R{"does work in progress<br/>still hold the resource?"}
+    R -->|no| DROP["drop what can be rebuilt:<br/>models, decoded images, GPU buffers"]
+    R -->|yes| IU["<b>answer 'in use' and return</b><br/>never wait"]
+    R -.->|"wait instead"| HANG["<b>a hang</b><br/>these hooks often arrive<br/>on the main thread"]
+
+    style IU fill:#1b4332,stroke:#95d5b2,color:#fff
+    style HANG fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 One SDK's release call, measured on a Mac at the end of a session with macOS's per-process
 footprint counter:
@@ -111,6 +138,20 @@ iOS study read 31 MB before the first session and 159 MB after, from the task's 
 That shows the trend but says little about how close the app was to its limit. Use the counter
 your platform's limit uses, and write its name next to every number you record.
 
+```
+  the whole box: the resident set (RSS), every page of the process in RAM, clean or dirty
+
+  ┌────────────────────────────────┬─────────────────────────────────────┐
+  │ dirty: pages the app has       │ resident but clean: the code of     │
+  │ written to. iOS dedicates      │ every loaded library, fonts and     │
+  │ RAM to storing them            │ models mapped from disk             │
+  │                                │                                     │
+  │ ▲ dirty memory contributes     │ ▲ file-backed: the kernel can drop  │
+  │   to Apple's memory-use metric │   them and read them back           │
+  └────────────────────────────────┴─────────────────────────────────────┘
+  a resident-size reading and the number the OS limits you on can differ by the right-hand box
+```
+
 ## 8.4 Teardown takes time
 
 Closing a screen doesn't free its memory at that instant. Render threads finish their frame,
@@ -135,6 +176,19 @@ A single before-and-after pair can't tell a leak from a cache: both leave memory
 the open-use-close cycle many times in one process, sample after each close has settled, and
 look at the shape. A step after the first session that stays flat is initialisation or a cache.
 A slope is a leak.
+
+```
+  memory after each close has settled, round after round (schematic)
+
+  a step, then flat: initialisation or a cache      a slope: a leak
+
+  memory │                                         memory │                        ●
+         │      ●─────●─────●─────●─────●                 │                  ●
+         │      │                                         │            ●
+         │      │                                         │      ●
+         │ ●────┘                                         │ ●
+         └──────────────────────────────► round           └──────────────────────────► round
+```
 
 One SDK ran this on a mid-range Android phone (Galaxy A70, Android 11): ten rounds of open,
 run a session, close, with PSS sampled five seconds after each close.

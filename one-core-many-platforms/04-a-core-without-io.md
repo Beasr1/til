@@ -71,6 +71,28 @@ The runner is the imperative shell. It owns the threads and the I/O: it executes
 (a request on a network worker thread, a frame into an ML worker, `fetch` on the web) and feeds
 results back as events. It's the only layer above the core with threads.
 
+One request, and one deadline, through that loop:
+
+```mermaid
+sequenceDiagram
+    participant UI
+    participant F as Flow (pure)
+    participant R as Runner
+    participant N as Network
+    UI->>F: update(now, Intent)
+    rect rgba(149, 213, 178, 0.18)
+    F-->>R: an Api effect, with an op id
+    R->>N: the request, on a network worker thread
+    N-->>R: the reply
+    R->>F: update(now, Event), tagged with the same op id
+    Note over F: never performed the I/O itself
+    end
+    F-->>UI: view(), the screen to show
+    F-->>R: next_deadline(), the earliest timer it needs
+    R->>R: arm one timer
+    R->>F: a tick, when it fires
+```
+
 Keeping I/O out of the flow has a security benefit too. The session token and custom headers go
 to the runner's network worker and never enter the flow, so nothing that logs or snapshots the
 flow's state can leak them.
@@ -101,6 +123,27 @@ sends intents into the inbox; after each batch the actor publishes an immutable 
 what to show and wakes the UI, which reads it with one atomic load and no lock. One detail
 keeps it coherent: the UI only accepts a snapshot that has taken in every intent it sent, so it
 never draws a state older than its own taps.
+
+```mermaid
+flowchart LR
+    subgraph BEFORE["at first: flow and runner on the UI thread"]
+        direction TB
+        SC["first launch, 2019 mid-range phone:<br/>4.5 s compiling shaders"] --> UT["the UI thread<br/><i>polls the flow and runner from<br/>the UI toolkit's event handler</i>"]
+        UT --> ST["<b>the session stalls</b><br/>network replies, timers and the<br/>next request all wait"]
+    end
+    subgraph AFTER["the fix: an actor on its own thread"]
+        direction TB
+        UI2["UI thread"] -->|"intents"| IN[("one inbox")]
+        IN --> ACT["<b>actor thread</b><br/>flow + runner"]
+        ACT -->|"after each batch: an immutable<br/>snapshot, then wake the UI"| UI2
+    end
+    ACT -.-> CO["the UI reads it with one atomic load,<br/>no lock, and accepts only a snapshot<br/>that has taken in every intent it sent"]
+    AFTER -.-> FL["<b>the flow didn't change</b><br/>it never knew which thread it ran on"]
+
+    style ST fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style ACT fill:#1b4332,stroke:#95d5b2,color:#fff
+    style FL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 Measured on a Mac, the UI thread's time in the session's calls fell from a median of 41 µs
 (p95 about 240 µs) to 14 µs (p95 19 µs). On the web, which has no threads, the same actor runs

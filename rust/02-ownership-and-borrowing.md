@@ -44,6 +44,20 @@ pointer and leave both owning the buffer, because then both would free it. So it
 **moves**: `b` becomes the owner and `a` is no longer usable. The same happens when you
 pass a value to a function or return it.
 
+```
+  let b = a;   where a is a String
+
+  what it can't do                         what it does: a move
+  copy the pointer, both own the buffer    b becomes the owner
+
+  a ───┐                                   a    moved: no longer usable
+       ├───►  [ heap buffer ]              b ───────►  [ heap buffer ]
+  b ───┘
+
+  both go out of scope:                    b goes out of scope:
+  the buffer is freed twice                the buffer is freed once
+```
+
 ```rust
 fn consume(v: Vec<i32>) -> usize { v.len() }
 
@@ -147,6 +161,20 @@ fmt.Println(v[0], *first)
 The write through `first` went to the old backing array, which the GC keeps alive
 because `first` still points at it. `v` never sees it. No crash, no warning, just a
 write that went nowhere. Rust refuses to compile the equivalent.
+
+```
+  the Go program above: len 3, cap 3, so append must reallocate
+
+  before append                   after append
+  v ─────► [ 0 │ 0 │ 0 ]          v ─────► [ 0 │ 0 │ 0 │ 4 ]   new buffer
+             ▲
+  first ─────┘                    first ─► [ 0 │ 0 │ 0 ]       old buffer
+                                           │
+                                           ├─ Go:   the GC keeps it alive, so *first = 100
+                                           │        lands here and v[0] still prints 0
+                                           └─ Rust: freed, so first would dangle;
+                                                    the push is rejected at compile time
+```
 
 The same rule rejects mutating a collection while iterating over it
 (`for x in &v { v.push(…) }` fails with the same E0502), which in Go is legal and
@@ -364,6 +392,27 @@ error[E0505]: cannot move out of `dev` because it is borrowed
 
 Because it's a *mutable* borrow, you also get a second rule for free: no two sessions on
 one device at once.
+
+```mermaid
+flowchart LR
+    subgraph BUG["buggy: start returns Session&lt;'lib&gt;"]
+        direction TB
+        D1["Device"] -->|borrows| L1["Library"]
+        S1["Session"] -->|borrows| L1
+    end
+    subgraph FIX["fixed: start returns Session&lt;'_&gt;"]
+        direction TB
+        D2["Device"] -->|borrows| L2["Library"]
+        S2["Session"] -->|"borrows, mutably"| D2
+    end
+    S1 -.-> N1["nothing borrows the device,<br/>so drop(dev) compiles and<br/><b>the session outlives it</b>"]
+    S2 -.-> N2["drop(dev) while the session lives:<br/><b>E0505, rejected</b><br/><i>and no second session at once</i>"]
+
+    style BUG fill:transparent,stroke:#ff8fa3,stroke-width:2px
+    style FIX fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style N1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style N2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 > ⚠️ **The fix stops you putting parent and child in one struct, and that's correct.** With
 > the buggy signature you could store `struct Rig<'lib> { device: Device<'lib>, session:

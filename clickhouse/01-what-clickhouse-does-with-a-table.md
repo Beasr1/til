@@ -49,6 +49,22 @@ Two consequences follow straight away:
 - **"Changing" a row means writing another one.** Every engine in this family that appears
   to update or deduplicate rows does it by writing new rows and resolving them later.
 
+```mermaid
+flowchart LR
+    M[("<b>one merged part</b><br/>immutable, sorted")]
+    I1["INSERT"] --> P1[("part")]
+    I2["INSERT"] --> P2[("part")]
+    I3["INSERT"] --> P3[("part")]
+    P1 --> M
+    P2 --> M
+    P3 --> M
+    M -.- WHEN["a background merge, when ClickHouse decides<br/><i>or forced: OPTIMIZE TABLE … FINAL</i>"]
+    I1 -.->|"one row per INSERT"| TINY["<b>one part per row</b><br/>merges spend their life<br/>combining tiny parts"]
+
+    style M fill:#1b4332,stroke:#95d5b2,color:#fff
+    style TINY fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
+
 ## The sorting key and the sparse primary index
 
 Each part is sorted by the table's `ORDER BY` expression, the **sorting key**. The
@@ -85,6 +101,23 @@ because `kind` has three values, so `item_id` is sorted within three long runs. 
 leading column been high-cardinality, the second column would be close to unsorted across
 granules, and the filter would read nearly everything.
 
+```
+  ORDER BY (kind, item_id), kind has three values
+
+  granule   0                                                                           366
+            ├────── first kind ───────┼────── second kind ──────┼────── third kind ───────┤
+  item_id        sorted low → high         sorted low → high         sorted low → high
+
+  item_id = '42' alone: sorted within each run, so the generic
+  exclusion search still rules most granules out                    →   5 / 367 granules
+
+  had the leading column been high-cardinality:
+
+  granule   0                                                                           366
+            ├┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┼┤
+  item_id     close to unsorted across granules                 →   reads nearly everything
+```
+
 You can see this for any query with `EXPLAIN indexes = 1`, which prints the granules
 selected by each index. It's the first thing to run when a query is slow.
 
@@ -113,6 +146,24 @@ what does and doesn't travel between servers, measured.
 `ON CLUSTER` is a different mechanism with a confusingly similar purpose. It sends a DDL
 statement to every server named in a cluster definition. It replicates the *statement*,
 not the data.
+
+```mermaid
+flowchart TB
+    subgraph SH1["shard 1"]
+        A1["replica"] <-->|"same data"| A2["replica"]
+    end
+    subgraph SH2["shard 2: different data"]
+        B1["replica"] <-->|"same data"| B2["replica"]
+    end
+    K[("<b>ClickHouse Keeper</b><br/>a path per replicated table<br/><i>Replicated… engines only:<br/>a plain MergeTree copy is independent</i>")]
+    K -.- SH1
+    K -.- SH2
+    OC["<b>ON CLUSTER</b> DDL"] -->|"the statement,<br/>not the data"| SH1
+    OC --> SH2
+
+    style K fill:#1b4332,stroke:#95d5b2,color:#fff
+    style OC fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 | Term | What it is |
 |---|---|

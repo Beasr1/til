@@ -54,6 +54,8 @@ stateDiagram-v2
     Waiting --> Ready: I/O or event completes
     Running --> Terminated: exit
     Terminated --> [*]
+    classDef watch fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    class Ready watch
 ```
 
 The edge worth staring at is **Waiting → Ready, not Waiting → Running.** When your disk
@@ -120,6 +122,35 @@ one question: how many kernel threads carry your program's threads?
 | **1:1** | Each language thread is one kernel thread | Blocks only that thread | Yes | Linux pthreads, Rust `std::thread`, C++ `std::thread` in practice, Java platform threads |
 | **N:1** ("green threads") | Many user threads on one kernel thread | Blocks *all* of them | No | Early JVMs' "green threads"; Rust's pre-1.0 runtime offered them |
 | **M:N** | Many user threads multiplexed onto fewer kernel threads by a runtime | The runtime moves other work to another kernel thread | Yes | Go goroutines; async runtimes like Tokio, in a different form (§2.6) |
+
+```mermaid
+flowchart LR
+    subgraph ONE["1:1 — pthreads, std::thread"]
+        direction TB
+        A1["thread"] --> KA1["kernel thread"]
+        A2["thread"] --> KA2["kernel thread"]
+        A3["thread"] --> KA3["kernel thread"]
+    end
+    subgraph NONE["N:1 — green threads"]
+        direction TB
+        B1["user thread"] --> KB["<b>one</b> kernel thread"]
+        B2["user thread"] --> KB
+        B3["user thread"] --> KB
+    end
+    subgraph MN["M:N — goroutines"]
+        direction TB
+        C1["user thread"] --> RT["runtime"]
+        C2["user thread"] --> RT
+        C3["user thread"] --> RT
+        RT --> KC1["kernel thread"]
+        RT --> KC2["kernel thread"]
+    end
+    KB -.-> STALL["one blocking read<br/>stalls <b>all</b> of them"]
+    RT -.-> MOVE["a kernel thread blocks:<br/>the runtime moves the other<br/>work to another kernel thread"]
+
+    style STALL fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style MOVE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 N:1 is the cautionary tale. It's cheap, but one blocking `read` stalls every user thread
 because the kernel only sees one thread to block. M:N keeps the cheapness and fixes that,

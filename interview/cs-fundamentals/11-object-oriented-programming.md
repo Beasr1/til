@@ -252,6 +252,25 @@ virtual functions never mentions it, and the term comes from compiler ABIs, such
 Itanium C++ ABI's "A virtual table (vtable) is a table of information used to dispatch
 virtual functions" ([§2.5.1](https://itanium-cxx-abi.github.io/cxx-abi/abi.html)).
 
+The C++ shapes from above, as a typical compiler lays them out:
+
+```
+  shapes[0]: a Rect                   Rect's vtable
+  ┌────────────────────────┐          ┌──────────────────────┐
+  │ pointer to its vtable ─┼─────────►│ area → Rect's area   │
+  │ w_ = 3, h_ = 4         │          └──────────────────────┘
+  └────────────────────────┘
+
+  shapes[1]: a Circle                 Circle's vtable
+  ┌────────────────────────┐          ┌──────────────────────┐
+  │ pointer to its vtable ─┼─────────►│ area → Circle's area │
+  │ r_ = 1                 │          └──────────────────────┘
+  └────────────────────────┘
+
+ s->area(): follow the object's pointer to its type's vtable, call the entry
+ there. One indirect call, chosen at run time by the object's actual type.
+```
+
 **Overloading vs overriding**, a common one-liner question:
 
 | | Overloading | Overriding |
@@ -280,6 +299,19 @@ expected). Bundling them is the source of its problems:
   specified virtual, the most derived object contains only one base class subobject of
   that type" ([cppreference](https://en.cppreference.com/w/cpp/language/derived_class)).
   Java and JavaScript avoid it by allowing one superclass.
+
+```mermaid
+flowchart BT
+    C["C"] -->|"inherits from"| A["A"]
+    C -->|"inherits from"| B["B"]
+    A --> BASE["Base"]
+    B --> BASE
+    C -.-> Q["does C hold <b>one</b> Base or <b>two</b>?"]
+    Q -.-> CPP["C++: with virtual inheritance,<br/>only one Base subobject"]
+    Q -.-> SINGLE["Java, JavaScript:<br/>one superclass only,<br/>so no diamond to form"]
+
+    style Q fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+```
 
 ### The Liskov substitution principle
 
@@ -335,6 +367,19 @@ separate decisions, which is the point.
 > see them as separate, most inheritance problems are visibly the result of getting one
 > job when you only wanted the other. Wanted to reuse `Rectangle`'s code and accidentally
 > promised `Square` behaves like one: that's the Liskov violation, in one sentence.
+
+```mermaid
+flowchart LR
+    INH["<b>inheritance</b><br/>two jobs at once"] --> REUSE["<b>reuse code</b><br/>the subclass gets<br/>the parent's methods"]
+    INH --> SUB["<b>create a subtype</b><br/>usable wherever the<br/>parent is expected"]
+    REUSE --> EMB["provided separately:<br/>embedding or delegation"]
+    SUB --> IFACE["provided separately:<br/>interfaces or traits"]
+    INH -.-> LSP["wanted the first, got the second too:<br/>Square extends Rectangle<br/><i>the Liskov violation</i>"]
+
+    style EMB fill:#1b4332,stroke:#95d5b2,color:#fff
+    style IFACE fill:#1b4332,stroke:#95d5b2,color:#fff
+    style LSP fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ## 11.5 Composition over inheritance
 

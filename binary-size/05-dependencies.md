@@ -23,6 +23,14 @@ turns on several search strategies (a lazy DFA, a one-pass DFA, a backtracker, l
 prefilters); `unicode` turns on the Unicode data tables. Both make sense for a general
 library. A program that matches ASCII dates needs neither.
 
+```
+  what each way of getting a regex engine added to the 307,392-byte word-counter
+
+  regex-lite                     +71 KB  ██
+  regex, features = ["std"]     +392 KB  ██████████▉
+  regex, default features     +1,296 KB  ████████████████████████████████████
+```
+
 `regex-lite` exists for exactly this. Its README: "The primary purpose of this crate is to
 provide an alternative regex engine for folks that are unhappy with the binary size and
 compilation time of the primary `regex` crate." It gets there by "choosing not to optimize
@@ -48,6 +56,17 @@ that dependency when building it"
 The [Rust course, file 08 §8.3](../rust/08-cargo-and-project-hygiene.md#83-features-additive-and-unified)
 covers the mechanics. For size, the consequence is blunt: turning a feature off in your
 manifest does nothing if any other crate in the graph turns it on.
+
+```mermaid
+flowchart LR
+    YOU["your manifest<br/>turns the feature off"] --> U{"Cargo builds the dependency<br/>with the <b>union</b> of every<br/>feature enabled on it"}
+    OTHER["any other crate<br/>in the graph turns it on"] --> U
+    U --> ON["<b>the feature is on</b><br/>your opt-out did nothing"]
+    ON -.-> TREE["cargo tree -e features -i:<br/>who asked for what"]
+
+    style ON fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style TREE fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 `cargo tree` shows who asked for what. `-i` ("Show the reverse dependencies for the given
 package") and `-e features` ("Show features enabled by each dependency") together answer "why
@@ -127,6 +146,25 @@ went unused, and its cost was spread over thirty crate names, none of which look
 its own. A per-crate table sorted by size shows thirty medium rows. Grouped by "what brought
 this in", it shows one enormous row. When attributing, group transitive dependencies under
 the direct dependency that pulled them in.
+
+```mermaid
+flowchart LR
+    subgraph FLAT["per-crate table, sorted by size"]
+        direction TB
+        C1["crate · medium"]
+        C2["crate · medium"]
+        C3["… thirty medium rows,<br/>none big on its own"]
+    end
+    subgraph GROUP["grouped by what brought it in"]
+        direction TB
+        G1["<b>the GPU compute stack: one enormous row</b><br/>tensor framework, kernel compiler,<br/>shader translator, graphics API layer<br/><i>27 of 55 MB of sized symbols</i>"]
+    end
+    FLAT -->|"the same data, regrouped"| GROUP
+    GROUP -.-> CUT["<b>removed</b>: native library 67.6 → 25.4 MB raw,<br/>delivered Android package 30.8 → 17.9 MB, −42 %"]
+
+    style G1 fill:#3a2410,stroke:#ffb703,color:#ffd6a5
+    style CUT fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## 5.6 Gating code inside a dependency
 

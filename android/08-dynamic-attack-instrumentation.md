@@ -62,6 +62,21 @@ prerequisites — and they map straight onto the static/dynamic split.
 > again. Clean file *or* clean device — you don't get both. That dilemma is the attacker's,
 > and file 10 is built to make them pay for it on whichever side they chose.
 
+```mermaid
+flowchart TD
+    Q{"how does Frida get<br/>into the process?"}
+    Q -->|"frida-server"| SV["a daemon on the device<br/>attaches to the running process"]
+    Q -->|"frida-gadget"| GD["a library embedded in the app,<br/>loaded at startup"]
+    SV --> SV2["<b>clean file</b>: the APK stays genuine<br/>paid with <b>root</b>, and so an<br/>unlocked bootloader (file 05)"]
+    GD --> GD2["<b>clean device</b>: no root<br/>paid with <b>repackaging</b>: re-signed,<br/>a modified file again (file 03)"]
+    SV2 --> DIL["clean file <b>or</b> clean device:<br/>you don't get both"]
+    GD2 --> DIL
+
+    style SV2 fill:#264653,stroke:#8ecae6,color:#fff
+    style GD2 fill:#4a2545,stroke:#e0aaff,color:#fff
+    style DIL fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 On the port: **27042** is the documented default for both, and it's a common thing anti-Frida
 checks look for. Frida also opens additional per-session ports; their exact numbers aren't
 something I'd state as fixed — treat 27042 as the one reliable default and anything beyond it
@@ -160,6 +175,18 @@ runs in the same process as the thing instrumenting it, below which the attacker
 only prerequisite the attacker still can't wish away is the one underneath it all — root, and
 therefore an unlocked bootloader — which is what file 10 reports from hardware the hooks can't
 reach.
+
+```mermaid
+flowchart TD
+    APK["APK byte-for-byte genuine,<br/>signature valid"] --> CHK["signature check, DEX checksum,<br/>'has my file been modified' self-test"]
+    CHK --> PASS["all <b>pass honestly</b><br/>the lie is in memory,<br/>installed after loading"]
+    HOOK["Frida / LSPosed hooks"] -.->|"can target the defence itself"| CHK
+    HOOK --> PRE["the prerequisite they can't wish away:<br/><b>root</b>, and so an unlocked bootloader"]
+    PRE --> F10["what file 10 reports, from<br/>hardware the hooks can't reach"]
+
+    style PASS fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style F10 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
 
 ## Check yourself
 

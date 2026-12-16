@@ -249,6 +249,24 @@ looks defensive. What it does is convert "field missing" into "rule didn't apply
 which is indistinguishable from "rule applied and found nothing". That's why the
 renewal check above returns `CannotEvaluate` and counts it instead.
 
+```mermaid
+flowchart LR
+    MISS["the upstream stops<br/>filling the field"] --> P1
+    MISS --> P2
+    subgraph BAD["parse, on error log and return early"]
+        direction TB
+        P1["parse error,<br/>a log line"] --> R1["return early:<br/><b>the rule didn't apply</b>"]
+        R1 -.-> R1N["indistinguishable from<br/>'rule applied and found nothing'"]
+    end
+    subgraph GOOD["CannotEvaluate, counted"]
+        direction TB
+        P2["no usable value"] --> R2["<b>an outcome of its own</b><br/>counted, so you can alert on it"]
+    end
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 So before a field stops being written — by you, or by an upstream that told you
 it will — search for every reader, and search wider than the service in front of
 you:
@@ -286,6 +304,26 @@ both: every caller still sending the old name now gets a validation error.
 Where a value travels in both directions — a role that appears in requests and in
 a token the server issues — each side is a reader *and* a writer, and each needs
 step 1 before the other does step 2.
+
+```mermaid
+sequenceDiagram
+    participant W as writer
+    participant R as strict reader
+    rect rgba(255, 143, 163, 0.18)
+    Note over W,R: writers switch first
+    W->>R: role ORG_ADMIN
+    R-->>W: rejected, never heard of ORG_ADMIN
+    end
+    rect rgba(149, 213, 178, 0.18)
+    Note over W,R: 1. readers accept both ADMIN and ORG_ADMIN
+    W->>R: role ADMIN
+    R-->>W: accepted
+    Note over W,R: 2. writers switch
+    W->>R: role ORG_ADMIN
+    R-->>W: accepted
+    Note over W,R: 3. once nothing sends ADMIN, readers drop it
+    end
+```
 
 ## Expand and contract in a database
 
@@ -347,6 +385,16 @@ of error codes defaults to "no codes", which is what the consumer assumed before
 the field existed. A verdict flag does not: in Go, an absent `bool` decodes as
 `false` (file 02), so an old producer talking to a new consumer would mark every
 job non-billable.
+
+```mermaid
+flowchart LR
+    OP["<b>old producer</b><br/>the new field is absent"] --> NC{"the new consumer<br/>decodes it as"}
+    NC -->|"a list of error codes"| EC["<b>no codes</b><br/>what it assumed before<br/>the field existed"]
+    NC -->|"a verdict flag,<br/>a Go bool"| BF["<b>false</b><br/>every job marked<br/>non-billable"]
+
+    style EC fill:#1b4332,stroke:#95d5b2,color:#fff
+    style BF fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+```
 
 ```go
 type JobFinished struct {

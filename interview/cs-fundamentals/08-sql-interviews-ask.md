@@ -133,6 +133,24 @@ WHERE NOT EXISTS (SELECT 1 FROM employee e WHERE e.dept_id = d.id);
 -- Legal
 ```
 
+```mermaid
+flowchart LR
+    subgraph NI["NOT IN (subquery)"]
+        direction TB
+        Q1["Legal: 3 NOT IN (1, 1, 1, 2, 2, NULL)"] --> E1["3 &lt;&gt; 1 AND … AND 3 &lt;&gt; NULL"]
+        E1 --> U1["the last term is <b>unknown</b>,<br/>so the whole thing is unknown"]
+        U1 --> R1["WHERE keeps only <b>true</b>:<br/>Legal dropped, <b>0 rows</b>"]
+    end
+    subgraph NE["NOT EXISTS"]
+        direction TB
+        Q2["Legal: is there any employee<br/>with dept_id = 3?"] --> E2["no matching row"]
+        E2 --> R2["<b>Legal</b>"]
+    end
+
+    style R1 fill:#6a1b1b,stroke:#ff8fa3,color:#fff
+    style R2 fill:#1b4332,stroke:#95d5b2,color:#fff
+```
+
 > ⚠️ Prefer `NOT EXISTS` (or a `LEFT JOIN … WHERE right.id IS NULL`) to `NOT IN` with a
 > subquery, always. The `NOT IN` version is correct right up until someone inserts a row
 > with a NULL in that column, then silently returns nothing.
@@ -204,6 +222,27 @@ FROM employee WHERE salary IS NOT NULL ORDER BY dept_id, salary DESC;
  Meera |       1 |    150 |        30.0
  Kabir |       2 |    120 |        54.5
  Zoya  |       2 |    100 |        45.5
+```
+
+The same rows as the query above, grouped and then partitioned:
+
+```mermaid
+flowchart LR
+    subgraph GB["GROUP BY dept_id: collapses"]
+        direction TB
+        G1["Asha, Ravi, Meera"] --> GR1["<b>one row</b> for dept 1"]
+        G2["Kabir, Zoya"] --> GR2["<b>one row</b> for dept 2"]
+    end
+    subgraph PB["OVER (PARTITION BY dept_id): keeps every row"]
+        direction TB
+        P1["<b>dept 1</b><br/>Asha 200 → 40.0<br/>Ravi 150 → 30.0<br/>Meera 150 → 30.0"]
+        P2["<b>dept 2</b><br/>Kabir 120 → 54.5<br/>Zoya 100 → 45.5"]
+    end
+    GR1 -.-> NONAME["no single name per group:<br/>the §8.2 GROUP BY error"]
+    P1 -.-> SEES["each row keeps its name<br/>and sees its partition's total"]
+
+    style PB fill:transparent,stroke:#95d5b2,stroke-width:2px
+    style NONAME fill:#3a2410,stroke:#ffb703,color:#ffd6a5
 ```
 
 ## 8.5 The nth highest salary, four ways
