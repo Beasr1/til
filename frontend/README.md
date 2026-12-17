@@ -18,7 +18,7 @@ I wrote this as a teacher, not as a peer. That means:
 - I explain things you might already know. Skim if so.
 - Every chapter opens with the problem the idea exists to solve.
 - Every behavioural claim was checked against a spec, the library's docs or source, or measured
-  (Node 26, Go 1.24, November and December 2026), and the text says which. Where I couldn't
+  (Node 26, Go 1.24, Chromium 156, November and December 2026), and the text says which. Where I couldn't
   confirm something, the text says that too.
 - Language-neutral examples are in Go, with Rust, C++ and JavaScript versions folded underneath.
   React-, browser- and Node-specific examples are TypeScript, because they have no Go equivalent.
@@ -38,7 +38,9 @@ I wrote this as a teacher, not as a peer. That means:
 | **MDN browser-compat-data / web-features** | Where Temporal ships, and its Baseline status | <https://github.com/mdn/browser-compat-data>, <https://github.com/web-platform-dx/web-features> |
 | **date-fns-tz** | Zone-aware formatting for date-fns | <https://github.com/marnusw/date-fns-tz> |
 | **WHATWG HTML** | `<input type="number">`: sanitisation, bad input, `min`/`max` | <https://html.spec.whatwg.org/multipage/input.html> |
-| **Zod** | Schema coercion and preprocessing | <https://zod.dev/api> |
+| **Zod** | Schema coercion and preprocessing; how a number schema treats `NaN` | <https://zod.dev/api> |
+| **react-dom on npm** | How a controlled input's `value` is written to the element: `updateInput` in `cjs/react-dom-client.development.js` (19.3.1), `updateWrapper` in `cjs/react-dom.development.js` (18.3.1) | <https://www.npmjs.com/package/react-dom> |
+| **Playwright** | Driving a real browser for the runnable checks in `code/` | <https://playwright.dev/docs/api/class-browsertype> |
 | **React Hook Form** | `defaultValues`, `reset`, `values` | <https://react-hook-form.com/docs/useform> |
 | **RFC 7396** | JSON Merge Patch: what `null` and absence mean | <https://www.rfc-editor.org/rfc/rfc7396> |
 | **OWASP Authorization Cheat Sheet** | Why client-side permission checks aren't the control | <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> |
@@ -77,7 +79,7 @@ File 06 was added later and keeps its number; read it straight after file 01.
 | # | File | After this you can… |
 |---|------|---------------------|
 | 4 | [Dates are not days](04-dates-are-not-days.md) | Choose the zone that defines a day, build its bounds from calendar parts, display instants in a zone without arithmetic, and know where Temporal ships |
-| 5 | [Forms and the shape of "no value"](05-forms-and-no-value.md) | Convert at one adapter, keep numeric text raw until commit, keep absent / null / empty distinct, and test presence correctly |
+| 5 | [Forms and the shape of "no value"](05-forms-and-no-value.md) | Convert at one adapter, keep numeric text raw until commit or catch a number input's bad input, keep absent / null / empty distinct, and test presence correctly |
 | 7 | [Language traps in UI code](07-language-traps.md) | Spot shallow copies, unsafe merges of untrusted JSON, point-free callbacks, non-exhaustive switches, and `replace` patterns before they ship |
 
 ### Part 4 — Testing against a mocked network
@@ -87,6 +89,15 @@ Builds on file 01 §1.2 (the layers); the requests it mocks are mostly file 02's
 | # | File | After this you can… |
 |---|------|---------------------|
 | 8 | [Where a network mock intercepts](08-where-a-network-mock-intercepts.md) | Say which layer a mock catches requests at and what it can't see, tell a request the mock refused from one that escaped it, find the escape in the interceptor's own log, and check which version is really installed |
+
+### Runnable checks
+
+Some sections come with scripts that reproduce their measurements. Each folder's README has the
+commands and the output to expect. They need Node, and Playwright for the browser checks.
+
+| Folder | For | Runs |
+|---|---|---|
+| [code/05-number-input](code/05-number-input/README.md) | File 05 §5.3 | What a number input reports, React's value sync, Zod and `NaN` |
 
 ### Reference
 
@@ -101,7 +112,7 @@ Builds on file 01 §1.2 (the layers); the requests it mocks are mostly file 02's
 - **A list doesn't update after a save:** file 02 §2.3, §2.4, §2.5, in that order.
 - **Counts or filters look wrong on a big table:** file 03 §3.2 and §3.4.
 - **A date filter is off by a day for some users:** file 04 §4.2–§4.5.
-- **A form loses or invents values:** file 05 §5.2, §5.4, §5.5.
+- **A form loses or invents values:** file 05 §5.2, §5.3, §5.4, §5.5.
 - **A click fires two handlers, or an input loses focus while typing:** file 06 §6.2–§6.4.
 - **A security scanner flagged your merge, or defaults changed for everyone:** file 07 §7.2–§7.3.
 - **A mocked test fails with `fetch failed` and `ECONNREFUSED`:** file 08 §8.5, then §8.4.
@@ -125,7 +136,9 @@ parts in that zone (DST makes days 23 or 25 hours long, and in some zones skips 
 display with `Intl.DateTimeFormat`'s `timeZone` rather than shifting milliseconds, never call
 setters on a `Date` held in state, and label times with their zone; Temporal fixes this properly
 but isn't in a Safari release yet. Forms need one adapter between API and form types, raw text
-for numeric fields until commit, absent / `null` / `""` kept distinct (Merge Patch gives them
+for numeric fields until commit (a number input reports text it can't parse as `""`, so one that
+stays needs a `validity.badInput` check, a value the schema rejects, and never `NaN` handed back to
+React as `value`), absent / `null` / `""` kept distinct (Merge Patch gives them
 three different meanings), and presence tests that know `0` and `""` are values and that `??`
 never catches `NaN`. Underneath it all sit a few language rules: spread copies one level, a merge
 of untrusted JSON must not walk into `__proto__` (better, use `Map` or null-prototype objects and

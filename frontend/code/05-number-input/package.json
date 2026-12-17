@@ -1,0 +1,20 @@
+{
+  "name": "frontend-05-number-input",
+  "private": true,
+  "type": "module",
+  "description": "Runnable checks for file 05 §5.3: number inputs, bad input, React's value sync, Zod and NaN",
+  "scripts": {
+    "bad-input": "node bad-input.mjs",
+    "react-sync": "node react-sync.mjs",
+    "zod-nan": "node zod-nan.mjs",
+    "all": "node bad-input.mjs && node react-sync.mjs && node zod-nan.mjs"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod3": "npm:zod@3.25.76",
+    "zod4": "npm:zod@4.6.7"
+  }
+}

@@ -257,6 +257,14 @@ got 2, with no error. Holding the raw string means every intermediate text (`"-"
 is kept as typed, and parsing happens once, on commit, where an invalid value produces an error
 instead of a silent substitution.
 
+The `type="number"` version, typing `5-1`: `5` gives `5`. `5-` is bad input, so `value` is `""` and
+the state becomes `NaN`. React compares `"" != NaN`, which is true, and writes `"NaN"`; a number input
+can't hold that and clears. `1` lands in the empty box and the state becomes `1`. The form holds `1`,
+with no error. The fix is to render `Number.isNaN(field.value) ? '' : (field.value ?? '')`: now React
+compares `"" != ""`, which is false, so it leaves the box alone, `5-1` stays on screen, and the
+schema rejects `NaN` with its message. Check it with `TEXT=5-1 npm run react-sync` in
+[code/05-number-input](code/05-number-input/README.md).
+
 **4. `middleName` absent, `nickname: null`, `suffix: ""`, mapped with `x || ''`.**
 
 The form holds `""` for all three, and the submit sends all three as `""`. Under Merge Patch:
@@ -511,6 +519,12 @@ suite, so the configuration is yours to work out.
    `@mswjs/interceptors` 0.45.11 and one 0.45.12, with `DEBUG='interceptors:*' DEBUG_LEVEL=verbose`,
    and find the `-> passthrough!` line for the 20 ms request. Then try delays of 0, 1, 2 and 5 ms
    on the old version and find where escapes start on your machine.
+7. **Measure your own browsers.** In [code/05-number-input](code/05-number-input/README.md), run
+   `npm run bad-input`, then `npx playwright install firefox webkit` and run it again with
+   `BROWSER=firefox` and `BROWSER=webkit`. Compare the `abc` and `12-44` rows with file 05 §5.3's
+   table: does each browser drop letters as you type, or keep them as bad input? Then change
+   [field.jsx](code/05-number-input/field.jsx) so the `nan-raw` input renders `''` for `NaN`, and
+   watch its row turn into the `nan-masked` one.
 
 ---
 
