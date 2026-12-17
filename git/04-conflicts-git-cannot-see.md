@@ -122,7 +122,7 @@ Git's own description of a merge contains the whole problem
 > versa) are incorporated in the final result verbatim.
 
 A conflict means *two edits overlapped*. No conflict means only that they didn't. Here are
-three shapes from ordinary merges where that wasn't enough.
+four shapes from ordinary merges where that wasn't enough.
 
 ### The same change, arriving twice
 
@@ -339,7 +339,128 @@ node --input-type=module -e "await import('./server.js')"   # exits non-zero on 
 (If importing your entry point starts a server, import the module that builds the app
 instead, or boot it once and hit a health check.)
 
-### What catches all three
+### A line carried into a function that can't see its variable
+
+Two branches leave each other's lines alone. One moves a block of code into a new helper
+function. The other adds one line inside that block, a line that reads a local variable.
+Git merges them without a word, and the build fails:
+
+```
+./main.go:23:12: undefined: r
+```
+
+The line went with the block into the helper, and the helper has no `r`. Here are the three
+versions of the file, cut down to the function that matters:
+
+```go
+// base: the config is built inline, where r is in scope
+func handle(r *request, quiet bool) {
+	cfg := &config{
+		verbose: !quiet,
+		// Same as every other handler.
+		retries: 3,
+	}
+	fmt.Println(cfg)
+}
+```
+
+<table>
+<tr><th>refactor: the literal moves into a helper</th><th>feature: one more field, read from <code>r</code></th></tr>
+<tr><td>
+
+```go
+func handle(r *request, quiet bool) {
+	cfg := newConfig(quiet)
+	fmt.Println(cfg)
+}
+
+func newConfig(quiet bool) *config {
+	return &config{
+		verbose: !quiet,
+		// Same as every other handler.
+		retries: 3,
+	}
+}
+```
+
+</td><td>
+
+```go
+func handle(r *request, quiet bool) {
+	cfg := &config{
+		verbose: !quiet,
+		// Same as every other handler.
+		retries: 3,
+		user:    r.user,
+	}
+	fmt.Println(cfg)
+}
+```
+
+</td></tr>
+</table>
+
+```go
+// the merge, which git reports as clean
+func newConfig(quiet bool) *config {
+	return &config{
+		verbose: !quiet,
+		// Same as every other handler.
+		retries: 3,
+		user:    r.user, // ← the feature's line, now outside handle
+	}
+}
+```
+
+Why no conflict? A three-way merge doesn't compare the two branches with each other. It
+diffs each one against the base, then combines the two diffs. So the question is what the
+refactor's diff says happened to the literal's lines.
+
+Those lines are byte-for-byte identical in their new home: same text, same indentation,
+because a `return &config{` inside a function sits at the same depth as `cfg := &config{`
+did. The diff finds them there and calls them *unchanged*. What it reports as changed is
+the line above them (`cfg := &config{` became the call, plus the new function's header) and
+the lines below them. Lined up the way the diff sees it:
+
+```
+base                         refactor's diff            feature's diff
+───────────────────────────  ─────────────────────────  ──────────────────────
+cfg := &config{              changed (now the call,
+                               fmt.Println, }, and
+                               func newConfig … {
+                               return &config{)
+    verbose: !quiet,         unchanged ─┐
+    // Same as every …       unchanged  │ the same
+    retries: 3,              unchanged  │ lines, now in
+                                        │ newConfig     + user: r.user,   ← lands here
+}                            unchanged ─┘
+fmt.Println(cfg)             changed (moved up)
+```
+
+The feature inserted between `retries: 3,` and `}`, two lines the refactor "left intact".
+That is the non-overlapping case the docs quote above: "incorporated in the final result
+verbatim". The insertion is anchored to its neighbouring lines, and the neighbours now
+live in `newConfig`. Git sees lines, not scopes, so nothing tells it the line crossed a
+function boundary.
+
+The git-merge manual names this family. Its `diff-algorithm` option "can help avoid mismerges
+that occur due to unimportant matching lines (such as braces from distinct functions)"
+([git-merge, merge strategy options](https://git-scm.com/docs/git-merge)). Here the
+matching lines aren't unimportant braces, though: they're the very lines that moved. No
+algorithm fixes that. With git 2.50.1, `histogram` (the default for the `ort` strategy, per the same
+page), `myers`, `patience` and `minimal` all merged this cleanly and all put the line in
+`newConfig`.
+
+The compiler caught it because `r` doesn't exist in `newConfig`. That makes this a benign
+member of the family again. If the helper had a variable of its own called `r`, of the
+right type, the merge would build and read the wrong value.
+
+> ▶ **Run it.** [`code/04-carried-line/run.sh`](code/04-carried-line/run.sh) builds the
+> three versions in a temporary repo, merges them, shows where the line landed, and runs
+> `go build` on the result. It needs git and Go. Set `DIFF_ALGORITHM=myers` (or `patience`,
+> `minimal`) to try the other diffs.
+
+### What catches all four
 
 - **Test the merge result, not just the branch.** A branch's own pipeline tests the branch.
   GitLab's merged results pipelines "test a temporary merged commit that combines code from
@@ -356,6 +477,15 @@ instead, or boot it once and hit a health check.)
 - **Make CI load the whole program.** For a compiled language that's the build. For an
   interpreted one it's at least importing the entry point, because a syntax check and a
   container build both pass code that can't start.
+- **Read what a merge did, not only whether it conflicted.** Straight after a merge,
+  `git diff HEAD^1 HEAD` shows what it brought into your branch, hunk by hunk, in the
+  function each hunk landed in. A line sitting in a function its author never touched is
+  the carried-line case.
+- **Expect an integration branch to break where trunk hasn't yet.** A shared test branch
+  that collects several unmerged branches is where they meet each other first. The fix
+  there only compiles where both sides exist, so it goes on a branch cut from the
+  integration branch, and it never goes to trunk. The break comes back on trunk, for
+  whichever of the two branches gets there second, unless that branch brings the same fix.
 
 ## 4.5 The general shape
 
@@ -378,7 +508,7 @@ flowchart TD
     V --> W{"was the assumption behind<br/>your commit still true?"}
     W -->|yes| FINE["fine"]
     W -->|no| WHO{"what notices?"}
-    WHO -->|"the compiler, if<br/>anything builds the result"| CC["§4.1 a changed type<br/>a duplicate declaration<br/>a changed signature<br/><i>the benign members</i>"]
+    WHO -->|"the compiler, if<br/>anything builds the result"| CC["§4.1 a changed type<br/>a duplicate declaration<br/>a changed signature<br/>a line carried out of scope<br/><i>the benign members</i>"]
     WHO -->|"loading the program"| LD["JS: an import of an<br/>export that's gone"]
     WHO -->|"nothing red"| NR["§4.2 two S26s<br/>§4.3 versions equal to the lock<br/>accept both: every amount twice"]
 
@@ -397,6 +527,7 @@ So after a rebase, ask what upstream took while you were away:
 | Config/flags I added | Does the key already exist upstream with another meaning? |
 | Code that arrived by two routes, or from both sides of a conflict | Build and run the merge result itself; re-read every "accept both" hunk |
 | Exports and signatures other code depends on | Load the whole program: build it, or import the entry point |
+| Lines I added inside a block someone else moved | `git diff HEAD^1 HEAD` after the merge: is each line in the function you wrote it in? |
 
 That last query is worth putting in your fingers. Before rebasing:
 
@@ -427,3 +558,7 @@ git log --oneline HEAD..origin/master -- $(git diff --name-only $(git merge-base
    drops a named export that another module imports. What happens at deploy, why is it the
    whole service rather than one route, and what's the cheapest CI step that would have
    caught it?
+9. One branch moves a struct literal into a new helper function. Another adds a field to
+   that literal, read from a local variable. Git merges with no conflict, and the build says
+   the variable is undefined. Why didn't git see an overlap, where did the line go, and what
+   would have made the build pass while still being wrong?

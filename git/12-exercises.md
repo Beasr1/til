@@ -135,6 +135,15 @@ copies files. The cheapest catch is one CI step that loads the program:
 `node --input-type=module -e "await import('./server.js')"` (or the module that builds the
 app, if importing the entry point starts listening). It exits non-zero on the bad import.
 
+**9. A field added inside a literal that the other side moved into a helper.**
+A merge diffs each side against the base. The literal's lines are identical in the helper,
+same text and same indentation, so the refactor's diff calls them unchanged. Only the line
+above them and the lines below them changed. The new field was inserted between two of those
+unchanged lines, which makes it non-overlapping, and git applies it verbatim, next to its
+neighbours. The neighbours are in the helper now, so the line is too, outside the scope of
+the variable it reads. The build would pass, and be wrong, if the helper had its own
+variable of that name and type: the field would quietly be filled from that.
+
 ---
 
 ## File 5 — Force-with-lease
@@ -425,6 +434,11 @@ ordinary edit-against-edit ones at the new path.
 10. **Push a rename under the threshold.** Move a file and rewrite about two thirds of it in
     one commit, while another branch edits the original. Merge and read the conflict. Then
     redo it as a pure move plus a separate edit, and compare.
+11. **Carry a line out of scope.** Run `code/04-carried-line/run.sh` and read where the
+    merge put `user: r.user`. Then edit the script so `newConfig` in the refactor branch
+    takes a second parameter `r *request` and `handle` passes `&request{user: "nobody"}`.
+    Run it again: the merge still reports no conflict, the build passes, and the program
+    prints the wrong user.
 
 ---
 

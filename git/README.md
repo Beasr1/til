@@ -77,6 +77,15 @@ the problem in its first paragraph sounds familiar.
 | 9 | [Reverting a merge](09-reverting-a-merge.md) | Explain why a reverted branch won't come back when merged again, pick the right recovery, and argue for one trunk with flags over branch-per-environment |
 | 10 | [Attributes, line endings and blame](10-attributes-line-endings-and-blame.md) | Pin line endings in `.gitattributes`, renormalise a mixed repo, keep formatting sweeps out of blame, and land renames so git can follow them |
 
+### Runnable checks
+
+Some sections come with a script that reproduces them in a throwaway repo. Each folder's README
+has the command and the output to expect.
+
+| Folder | For | Runs |
+|---|---|---|
+| [code/04-carried-line](code/04-carried-line/README.md) | File 04 §4.4 | A clean merge that carries a line into a function where its variable doesn't exist |
+
 ### Reference
 
 | # | File | |
